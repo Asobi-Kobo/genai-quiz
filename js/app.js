@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var L = window.Logic, Store = window.Store, D = window.QUIZ_DATA;
-  var APP_VERSION = "v11"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
+  var APP_VERSION = "v12"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
   var root = document.getElementById("app");
 
   var cats = D.categories;
@@ -51,7 +51,7 @@
   // 全画面共通の上の帯。side は右側に置くもの
   function brandHeader(side) {
     return h("header", { class: "top-header" }, [
-      h("div", { class: "brand" }, [h("span", { class: "brand-name", text: "生成AIクイズ" }), h("img", { class: "mascot", src: "icons/cert-mascot.webp", alt: "", width: "32", height: "32" })]),
+      h("div", { class: "brand" }, [h("span", { class: "brand-name", text: "生成AIクイズ" })]),
       side,
     ]);
   }
@@ -153,7 +153,6 @@
     chart: '<path d="M6 20v-6M12 20V8M18 20V4"/>',
     review: '<polyline points="4 4 4 10 10 10"/><path d="M20 12a8 8 0 1 1-2.34-5.66L4 10"/>',
     study: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M8 7h8M8 11h6"/>',
-    cert: '<circle cx="12" cy="9" r="5"/><polyline points="9 13.5 8 21 12 18.5 16 21 15 13.5"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
   };
   function icon(name) { var d = document.createElement("div"); d.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>"; return d.firstChild; }
@@ -165,7 +164,7 @@
       if (id === "study" && window.Study && window.Study.hasNew()) a.appendChild(h("span", { class: "dot new", "aria-label": "新しいレポートがあります" }));
       return h("li", null, a);
     }
-    return h("nav", { class: "nav", "aria-label": "メイン" }, h("ul", null, [item("home", "ホーム", "home"), item("analysis", "分析", "chart"), item("review", "復習", "review"), item("study", "学習", "study"), item("cert", "資格", "cert")]));
+    return h("nav", { class: "nav", "aria-label": "メイン" }, h("ul", null, [item("home", "ホーム", "home"), item("analysis", "分析", "chart"), item("review", "復習", "review"), item("study", "学習", "study")]));
   }
 
   /* ---------- ホーム ---------- */
@@ -713,11 +712,6 @@
   /* ---------- ルーティング ---------- */
   function route() {
     var hash = location.hash || "#/home";
-    if (window.Cert.active() && hash !== "#/cert-quiz") {
-      history.pushState({ quiz: true }, "", "#/cert-quiz");
-      window.Cert.interrupt();
-      return;
-    }
     if (S.session && hash !== "#/quiz") {
       // 戻る操作などで出題画面を離れようとした
       history.pushState({ quiz: true }, "", "#/quiz");
@@ -731,19 +725,17 @@
     if (hash === "#/settings") return viewSettings();
     if (hash === "#/study") return window.Study.viewList();
     if (hash.indexOf("#/study/") === 0) return window.Study.viewReader(decodeURIComponent(hash.slice(8)));
-    if (hash === "#/cert-quiz" && window.Cert.active()) return;
-    if (hash === "#/cert-result") return window.Cert.viewResult();
-    if (hash.indexOf("#/cert") === 0) return window.Cert.viewHome();
+    if (hash.indexOf("#/cert") === 0) history.replaceState({}, "", "#/home"); // 以前のブックマークはホームへ
     return viewHome();
   }
   window.addEventListener("hashchange", route);
-  window.addEventListener("popstate", function () { if (S.session || window.Cert.active()) route(); });
+  window.addEventListener("popstate", function () { if (S.session) route(); });
 
   // 開いているタブを保ったまま、ナビだけを作り直す（新着の印を後から出すため）
   function refreshNav() {
     var old = root.querySelector(".nav");
     if (!old) return;
-    var cur = (location.hash.match(/^#\/(home|analysis|review|study|cert)/) || [null, "home"])[1];
+    var cur = (location.hash.match(/^#\/(home|analysis|review|study)/) || [null, "home"])[1];
     old.replaceWith(navBar(cur));
   }
   window.UI = { h: h, svgEl: svgEl, esc: esc, mount: mount, toast: toast, ask: ask, icon: icon, short: short, catById: catById, begin: begin, refreshNav: refreshNav };
