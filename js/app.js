@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var L = window.Logic, Store = window.Store, D = window.QUIZ_DATA;
-  var APP_VERSION = "v12"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
+  var APP_VERSION = "v13"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
   var root = document.getElementById("app");
 
   var cats = D.categories;
@@ -10,6 +10,10 @@
   var qById = {}; D.questions.forEach(function (q) { qById[q.id] = q; });
   var DIFF = { 1: "用語", 2: "原理", 3: "判断" };
   var KEYS = ["A", "B", "C", "D"];
+  // 6分類の色。チップ・分類の一覧・レーダー・推移のグラフで同じ色を使う
+  var CAT_COLORS = { c1: "#2f6df6", c2: "#7c3aed", c3: "#e8681f", c4: "#0e9384", c5: "#c98a00", c6: "#d6457a" };
+  function catColor(cid) { return CAT_COLORS[cid] || "#666666"; }
+  var GOAL = 6; // 今日の目標（問）
 
   var S = { session: null, result: null, base: "prev", range: "30", series: { all: true }, comp: "prev" };
 
@@ -40,11 +44,30 @@
   function today() { return L.dateStr(new Date()); }
   function lvLabel(lv) { return lv ? "Lv" + lv : "判定中"; }
   function short(c) { return c.short_name || c.name; }
+  function dot(cid) { return h("i", { class: "cdot", style: "--cc:" + catColor(cid), "aria-hidden": "true" }); }
+  function catChip(cid) { return h("span", { class: "chip cat", style: "--cc:" + catColor(cid) }, [dot(cid), short(catById[cid])]); }
+  function fmtN(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+
+  /* 作者の端末だけで使うもの（学習レポート・分析用データ・確認前の問題）。
+     公開版では隠す。作者の端末は、レポートを読んだ記録があるか、確認前の問題を出す設定なら自動で表示。
+     ほかの端末で使うときは、URL に ?owner=1 を付けて一度開く（?owner=0 で戻す）。 */
+  function isOwner() {
+    var st = Store.state.settings;
+    if (st.owner === true) return true;
+    if (st.owner === false) return false;
+    return !!(st.includeDraft || Object.keys(Store.state.study || {}).length);
+  }
+  function applyOwnerParam() {
+    var m = location.search.match(/[?&]owner=([01])/);
+    if (!m) return;
+    Store.state.settings.owner = m[1] === "1";
+    Store.saveSettings();
+  }
   function mount(nodes, opts) {
     opts = opts || {};
     document.body.style.background = ""; // 読む画面の背景テーマを戻す
-    root.className = "app" + (opts.nav ? "" : " no-nav");
-    var body = opts.bare ? [].concat(nodes) : [brandHeader(opts.side), h("main", null, nodes)];
+    root.className = "app" + (opts.nav ? "" : " no-nav") + (opts.cls ? " " + opts.cls : "");
+    var body = opts.bare ? [].concat(nodes) : (opts.noBrand ? [] : [brandHeader(opts.side)]).concat([h("main", null, nodes)]).concat(opts.after || []);
     root.replaceChildren.apply(root, body.concat(opts.nav ? [navBar(opts.nav)] : []));
     window.scrollTo(0, 0);
   }
@@ -77,7 +100,7 @@
 
   /* ---------- データ ---------- */
   function pool() {
-    var inc = Store.state.settings.includeDraft;
+    var inc = Store.state.settings.includeDraft && isOwner();
     return D.questions.filter(function (q) { return q.status === "reviewed" || (inc && q.status === "draft"); });
   }
   // 問題の版が変わった回答はスコアから除く
@@ -130,6 +153,7 @@
     cats.forEach(function (c, i) {
       var p = pt(i, 100);
       s += '<line x1="150" y1="150" x2="' + p[0].toFixed(1) + '" y2="' + p[1].toFixed(1) + '" stroke="#eeeeee"/>';
+      s += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.5" fill="' + catColor(c.id) + '"/>';
     });
     if (base) s += '<polygon points="' + poly(cats.map(function (c) { return snapScore(base, c.id); })) + '" fill="none" stroke="#666666" stroke-width="1.6" stroke-dasharray="4 3"/>';
     if (cur) s += '<polygon points="' + poly(cats.map(function (c) { return snapScore(cur, c.id); })) + '" fill="#2f6df6" fill-opacity=".22" stroke="#2f6df6" stroke-width="2" stroke-linejoin="round"/>';
@@ -140,8 +164,8 @@
       var ty = sa > 0.3 ? y + 8 : sa < -0.3 ? y - 14 : y - 6;
       var lv = snapLevel(cur, c.id), bl = snapLevel(base, c.id), d = "", cls = "#666666";
       if (cur && base && lv && bl && lv !== bl) { d = lv > bl ? " ▲" + (lv - bl) : " ▼" + (bl - lv); cls = lv > bl ? "#2f6df6" : "#c0393b"; }
-      s += '<text x="' + x.toFixed(1) + '" y="' + ty.toFixed(1) + '" text-anchor="' + anchor + '" font-size="11.5" fill="#111111" font-weight="500">' + esc(short(c)) + "</text>";
-      s += '<text x="' + x.toFixed(1) + '" y="' + (ty + 14).toFixed(1) + '" text-anchor="' + anchor + '" font-size="11" fill="' + cls + '" font-weight="700">' + (cur ? lvLabel(lv) : "—") + d + "</text>";
+      s += '<text x="' + x.toFixed(1) + '" y="' + ty.toFixed(1) + '" text-anchor="' + anchor + '" font-size="11.5" fill="' + catColor(c.id) + '" font-weight="600">' + esc(short(c)) + "</text>";
+      s += '<text x="' + x.toFixed(1) + '" y="' + (ty + 14).toFixed(1) + '" text-anchor="' + anchor + '" font-size="11" fill="' + cls + '" font-weight="700">' + (cur && lv ? "Lv" + lv : "—") + d + "</text>";
     });
     return svgEl(s, "radar", "-70 0 440 300", label);
   }
@@ -164,12 +188,40 @@
       if (id === "study" && window.Study && window.Study.hasNew()) a.appendChild(h("span", { class: "dot new", "aria-label": "新しいレポートがあります" }));
       return h("li", null, a);
     }
-    return h("nav", { class: "nav", "aria-label": "メイン" }, h("ul", null, [item("home", "ホーム", "home"), item("analysis", "分析", "chart"), item("review", "復習", "review"), item("study", "学習", "study")]));
+    var items = [item("home", "ホーム", "home"), item("analysis", "分析", "chart"), item("review", "復習", "review")];
+    if (isOwner()) items.push(item("study", "学習", "study"));
+    return h("nav", { class: "nav", "aria-label": "メイン" }, h("ul", null, items));
   }
 
   /* ---------- ホーム ---------- */
+  // 分類のレベル、まだなら「レベル判定まで あと N問」
+  function judgeInfo(cid, st, snap) {
+    var lv = snapLevel(snap, cid), n = st[cid] ? st[cid].count : 0;
+    if (lv) return { lv: lv, label: "Lv" + lv };
+    var rest = Math.max(0, L.JUDGE_MIN - n);
+    return { lv: 0, rest: rest, done: n, label: rest ? "あと" + rest + "問" : "次の回で判定" };
+  }
+  function judgeRow(c, st, snap) {
+    var j = judgeInfo(c.id, st, snap);
+    return h("li", { class: "jrow" }, [
+      h("div", { class: "jl" }, [dot(c.id), h("span", { class: "jn", text: short(c) }), h("span", { class: "jr" + (j.lv ? "" : " muted"), text: j.lv ? j.label : "レベル判定まで " + j.label })]),
+      j.lv ? null : h("div", { class: "jb", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(L.JUDGE_MIN), "aria-valuenow": String(Math.min(j.done, L.JUDGE_MIN)), "aria-label": short(c) + "の判定までの進み具合" }, h("i", { style: "width:" + Math.min(100, j.done / L.JUDGE_MIN * 100) + "%;background:" + catColor(c.id) })),
+    ]);
+  }
+  function hasAnyLevel(snap) { return !!snap && cats.some(function (c) { return snapLevel(snap, c.id) > 0; }); }
+  var WD = ["日", "月", "火", "水", "木", "金", "土"];
+  function weekRow() {
+    var days = {};
+    Store.state.answers.forEach(function (a) { days[a.date] = (days[a.date] || 0) + 1; });
+    var td = today(), out = [];
+    for (var k = 6; k >= 0; k--) {
+      var d = L.addDays(td, -k), dt = new Date(d + "T00:00:00");
+      out.push(h("li", { class: "wd" + (days[d] ? " on" : "") + (k === 0 ? " today" : "") }, [h("span", { text: WD[dt.getDay()] }), h("i", { "aria-label": days[d] ? "解いた日" : "解いていない日" })]));
+    }
+    return h("ul", { class: "week", "aria-label": "この7日間" }, out);
+  }
   function viewHome() {
-    var snap = lastSnap();
+    var snap = lastSnap(), st = liveStats();
     var dates = Store.state.sessions.map(function (s) { return s.date; });
     var streak = L.streakDays(dates, today());
     var hr = new Date().getHours();
@@ -177,19 +229,26 @@
     var base = baselineSnap(S.comp, snap);
     var due = L.dueReviews(Store.state.reviews, today());
     var weak = L.weakSubtopics(validAnswers(), qById, 3).map(function (w) { return subById[w.id] ? subById[w.id].name : ""; }).filter(Boolean);
+    var td = today();
+    var nToday = Store.state.answers.filter(function (a) { return a.date === td; }).length;
+    var reached = nToday >= GOAL;
 
-    var kinds = [["prev", "前回"], ["week", "1週間前"], ["month", "1か月前"]];
-    var seg = h("div", { class: "seg", role: "group", "aria-label": "比較する時点" }, kinds.map(function (k) {
-      return h("button", { class: "chip", type: "button", "aria-pressed": S.comp === k[0] ? "true" : "false", text: k[1], onclick: function () { S.comp = k[0]; viewHome(); } });
-    }));
-    var judging = !snap;
-    var cardKids = [
-      h("div", { class: "head" }, [h("h2", { text: "分類別レベル" }), seg]),
-      radar(snap, base, "分類別の得点レーダー"),
-      h("div", { class: "legend" }, [h("span", null, [h("i"), base ? kinds.filter(function (k) { return k[0] === S.comp; })[0][1] : "比較なし"]), h("span", null, [h("i", { class: "now" }), "今回"])]),
-    ];
-    if (judging) cardKids.push(h("p", { class: "hint", text: "1セッション終えると、分類ごとのレベルが表示されます。" }));
-    else if (!base) cardKids.push(h("p", { class: "hint", text: "比べられる記録がまだありません。" }));
+    // 今日やること
+    var todayCard = h("section", { class: "card today", "aria-label": "今日の目標" }, [
+      h("div", { class: "today-head" }, [
+        h("div", null, [h("h2", { text: "今日の目標" }), h("p", { class: "goal", html: "<b>" + Math.min(nToday, 999) + "</b> / " + GOAL + "問" + (reached ? "　達成！" : "") })]),
+        h("span", { class: "streak", text: "連続 " + streak + "日" }),
+      ]),
+      h("div", { class: "gauge" + (reached ? " full" : ""), role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(GOAL), "aria-valuenow": String(Math.min(nToday, GOAL)), "aria-label": "今日の目標の進み具合" }, h("i", { style: "width:" + Math.min(100, nToday / GOAL * 100) + "%" })),
+      weekRow(),
+      h("div", { class: "stack" }, [
+        h("button", { class: "btn primary big", type: "button", onclick: function () { startNormal(12); } }, ["12問に挑戦する", h("span", { class: "sub", text: "約8分" })]),
+        h("div", { class: "pair" }, [
+          h("button", { class: "btn", type: "button", onclick: function () { startNormal(6); } }, ["6問だけ", h("span", { class: "sub", text: "約4分" })]),
+          h("button", { class: "btn", type: "button", onclick: viewPick }, "分類を選ぶ"),
+        ]),
+      ]),
+    ]);
 
     var reviewCard = h("div", { class: "card review-card" }, [
       h("div", { class: "txt" }, [
@@ -200,19 +259,32 @@
       h("button", { class: "btn primary small", type: "button", text: "復習する", disabled: due.length ? null : true, onclick: startReview }),
     ]);
 
+    // 分類別レベル。レベルが1つも出ていなければ、レーダーの代わりに「判定まであと何問」を出す
+    var levelKids = [];
+    var judging = cats.filter(function (c) { return !snapLevel(snap, c.id); });
+    if (hasAnyLevel(snap)) {
+      var kinds = [["prev", "前回"], ["week", "1週間前"], ["month", "1か月前"]];
+      var seg = h("div", { class: "seg", role: "group", "aria-label": "比較する時点" }, kinds.map(function (k) {
+        return h("button", { class: "chip", type: "button", "aria-pressed": S.comp === k[0] ? "true" : "false", text: k[1], onclick: function () { S.comp = k[0]; viewHome(); } });
+      }));
+      levelKids.push(h("div", { class: "head" }, [h("h2", { text: "分類別レベル" }), seg]));
+      levelKids.push(radar(snap, base, "分類別の得点レーダー"));
+      levelKids.push(h("div", { class: "legend" }, [h("span", null, [h("i"), base ? kinds.filter(function (k) { return k[0] === S.comp; })[0][1] : "比較なし"]), h("span", null, [h("i", { class: "now" }), "今回"])]));
+      if (judging.length) levelKids.push(h("ul", { class: "jlist" }, judging.map(function (c) { return judgeRow(c, st, snap); })));
+    } else {
+      levelKids.push(h("h2", { text: "分類別レベル" }));
+      levelKids.push(h("p", { class: "hint", text: "分類ごとに" + L.JUDGE_MIN + "問解くと、レベルが出ます。" }));
+      levelKids.push(h("ul", { class: "jlist" }, cats.map(function (c) { return judgeRow(c, st, snap); })));
+    }
+
     var nPool = pool().length;
     mount([
-      h("header", { class: "top" }, [h("h1", { text: "ホーム" }), h("span", { class: "sub", text: greet })]),
-      h("section", { class: "card", "aria-label": "分類別レベル" }, cardKids),
+      h("header", { class: "top" }, [h("h1", { text: greet })]),
+      todayCard,
       reviewCard,
-      h("div", { class: "stack" }, [
-        h("button", { class: "btn primary", type: "button", onclick: function () { startNormal(12); } }, ["12問に挑戦する", h("span", { class: "sub", text: "約8分" })]),
-        h("button", { class: "btn", type: "button", onclick: function () { startNormal(6); } }, ["6問だけ", h("span", { class: "sub", text: "約4分" })]),
-        h("button", { class: "btn ghost", type: "button", onclick: viewPick }, "分類を選ぶ"),
-      ]),
+      h("section", { class: "card", "aria-label": "分類別レベル" }, levelKids),
       nPool < 12 ? h("p", { class: "hint", text: "出題できる問題が少ないため、設定を確認してください。" }) : null,
     ], { nav: "home", side: h("div", { class: "head-tools" }, [
-      h("span", { class: "schedule-tag", text: "連続 " + streak + "日" }),
       h("a", { class: "icon-btn", href: "#/settings", "aria-label": "設定" }, icon("gear")),
     ]) });
   }
@@ -223,14 +295,16 @@
     var pl = pool();
     mount([
       h("header", { class: "top" }, [h("h1", { text: "分類を選ぶ" }), h("a", { class: "btn small ghost", href: "#/home", text: "戻る" })]),
-      h("p", { class: "hint", text: "選んだ分類から12問を出題します。" }),
-      h("div", { class: "card" }, h("ul", { class: "list" }, cats.map(function (c) {
+      h("p", { class: "hint", style: "margin-top:-16px", text: "選んだ分類から12問を出題します。" }),
+      h("div", { class: "picks" }, cats.map(function (c) {
         var n = pl.filter(function (q) { return q.category_id === c.id; }).length;
-        return h("li", null, h("button", { class: "row", type: "button", onclick: function () { startSession({ categoryIds: [c.id], total: 12, label: short(c) }); } }, [
-          h("span", null, [h("span", { text: c.name }), h("br"), h("span", { class: "hint", text: n + "問から出題" })]),
-          h("span", { class: "lv" + (snapLevel(snap, c.id) ? "" : " judge"), text: lvLabel(snapLevel(snap, c.id)) + (st[c.id].count ? "" : "") }),
-        ]));
-      }))),
+        var j = judgeInfo(c.id, st, snap);
+        return h("button", { class: "pick", type: "button", style: "--cc:" + catColor(c.id), onclick: function () { startSession({ categoryIds: [c.id], total: 12, label: short(c) }); } }, [
+          h("span", { class: "bar-l", "aria-hidden": "true" }),
+          h("span", { class: "pm" }, [h("span", { class: "pn", text: c.name }), h("span", { class: "hint", text: fmtN(n) + "問から出題" })]),
+          h("span", { class: "pl" + (j.lv ? "" : " judge") }, j.lv ? j.label : [h("small", { text: "判定まで" }), h("br"), j.label]),
+        ]);
+      })),
     ], { nav: "home" });
   }
 
@@ -272,14 +346,12 @@
     return h("div", { class: "qtop" }, [
       h("button", { class: "icon-btn", type: "button", "aria-label": "中断する", onclick: interrupt }, svgEl('<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>', "", "0 0 24 24", "")),
       h("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(n), "aria-valuenow": String(shown), "aria-label": "進み具合" }, h("i", { style: "width:" + (shown / n * 100) + "%" })),
-      h("div", { class: "count", text: (sess.idx + 1) + " / " + n }),
     ]);
   }
-  function qChips(it) {
-    var q = it.q;
-    var kids = [h("span", { class: "chip blue", text: short(catById[q.category_id]) }), h("span", { class: "chip", text: DIFF[q.difficulty] })];
+  function qChips(it, sess) {
+    var kids = [catChip(it.q.category_id)];
     if (it.review) kids.push(h("span", { class: "chip orange", text: "復習" }));
-    (q.tags || []).slice(0, 2).forEach(function (t) { kids.push(h("span", { class: "chip", text: t })); });
+    kids.push(h("span", { class: "qno", text: "第" + (sess.idx + 1) + "問 / " + sess.items.length }));
     return h("div", { class: "chips" }, kids);
   }
 
@@ -297,14 +369,15 @@
       });
       return b;
     });
-    var cb = h("input", { type: "checkbox", id: "unsure", onchange: function (e) { sess.unsure = e.target.checked; } });
+    // 「自信がない」は回答ボタンの横の小さな切り替え（正解でも復習に加える）
+    var unsure = sess.mode === "check" ? null : h("button", { class: "unsure-t", type: "button", "aria-pressed": "false", title: "正解でも復習に加えます", onclick: function () {
+      sess.unsure = !sess.unsure; unsure.setAttribute("aria-pressed", sess.unsure ? "true" : "false");
+    } }, [h("span", { class: "box", "aria-hidden": "true" }), "自信がない"]);
     mount([
-      qHeader(sess), qChips(it),
+      qHeader(sess), qChips(it, sess),
       h("h1", { class: "q", text: q.question }),
       h("div", { class: "choices", role: "radiogroup", "aria-label": "選択肢" }, btns.map(function (b) { return h("div", null, b); })),
-      sess.mode === "check" ? null : h("label", { class: "unsure", for: "unsure" }, [cb, "自信がない（正解でも復習に加える）"]),
-      h("div", { class: "footer" }, submit),
-    ]);
+    ], { noBrand: true, cls: "has-footer", after: [h("div", { class: "footer" }, h("div", { class: "fin" }, [unsure, submit]))] });
   }
 
   function submitAnswer() {
@@ -328,43 +401,49 @@
     if (nr === null) note = "3回続けて正解したので、復習から外れました";
     else if (nr && (!correct || (!prev))) note = "1日後の復習に追加しました";
     else if (nr && prev) note = L.REVIEW_DAYS[nr.step] + "日後にもう一度出題します";
-    sess.results.push({ qid: q.id, correct: correct, category_id: q.category_id });
+    sess.results.push({ qid: q.id, correct: correct, category_id: q.category_id, chosen: chosenOrig });
     viewFeedback(chosenOrig, correct, note);
   }
 
-  var OK_SVG = '<circle cx="12" cy="12" r="10" fill="#111111"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
-  var NG_SVG = '<circle cx="12" cy="12" r="10" fill="#c0393b"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>';
+  var OK_SVG = '<circle cx="12" cy="12" r="11" fill="#1f9d55"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+  var NG_SVG = '<circle cx="12" cy="12" r="11" fill="#c0393b"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>';
+
+  // 選択肢1つ分。選択肢ごとの解説があれば、その下に開く（正解と自分の回答は最初から開く）
+  function answerRow(q, orig, pos, chosenOrig, ce) {
+    var isOk = orig === q.answer, isMine = orig === chosenOrig;
+    var cls = "arow" + (isOk ? " correct" : isMine ? " wrong" : "");
+    var tag = isOk ? (isMine ? "正解・あなたの回答" : "正解") : isMine ? "あなたの回答" : null;
+    var head = [h("span", { class: "k", text: KEYS[pos] }), h("span", { class: "t", text: q.choices[orig] }), tag ? h("span", { class: "tag", text: tag }) : null];
+    if (!ce) return h("div", { class: cls }, h("div", { class: "ah" }, head));
+    return h("details", { class: cls, open: isOk || isMine ? true : null }, [
+      h("summary", { class: "ah" }, head.concat([h("span", { class: "more", "aria-hidden": "true" })])),
+      h("p", { class: "ab", text: ce[orig] }),
+    ]);
+  }
 
   function viewFeedback(chosenOrig, correct, note) {
     var sess = S.session, it = sess.items[sess.idx], q = it.q;
     var last = sess.idx === sess.items.length - 1;
-    var rows = it.perm.map(function (orig, pos) {
-      var cls = "choice", tag = null;
-      if (orig === q.answer) { cls += " correct"; tag = "正解"; }
-      else if (orig === chosenOrig) { cls += " wrong"; tag = "あなたの回答"; }
-      return h("div", null, h("div", { class: cls }, [h("span", { class: "k", text: KEYS[pos] }), h("span", { class: "t", text: q.choices[orig] }), tag ? h("span", { class: "tag", text: tag }) : null]));
-    });
-    var expl = [h("p", { text: q.explanation })];
     var ce = (window.CHOICE_EXPLANATIONS || {})[q.id];
-    if (ce && ce.length === 4) {
-      expl.push(h("div", { class: "ce" }, [h("p", { class: "ce-h", text: "選択肢ごとの解説" })].concat(it.perm.map(function (orig, pos) {
-        var cls = "ce-row" + (orig === q.answer ? " correct" : orig === chosenOrig ? " wrong" : "");
-        return h("div", { class: cls }, [h("span", { class: "k", text: KEYS[pos] }), h("p", { text: ce[orig] })]);
-      }))));
-    }
+    if (!(ce && ce.length === 4)) ce = null;
+    var rightPos = it.perm.indexOf(q.answer);
+    var rows = it.perm.map(function (orig, pos) { return answerRow(q, orig, pos, chosenOrig, ce); });
+    var expl = [h("h2", { text: "解説" }), h("p", { text: q.explanation })];
     if (q.source) expl.push(h("p", { class: "src", text: "出典：" + q.source }));
+    var next = h("button", { class: "btn primary", type: "button", text: last ? "結果を見る" : "次の問題へ", onclick: function () { if (last) finish(); else { sess.idx++; viewQuestion(); } } });
     mount([
-      qHeader(sess), qChips(it),
-      h("p", { class: "q small", text: q.question }),
-      h("div", { class: "choices" }, rows),
-      h("section", { class: "sheet " + (correct ? "ok" : "ng"), "aria-label": "解説" }, [
-        h("div", { class: "verdict " + (correct ? "ok" : "ng"), role: "status" }, [svgEl(correct ? OK_SVG : NG_SVG, "", "0 0 24 24", ""), correct ? "正解" : "不正解"]),
-        h("div", { class: "expl sheet-body" }, expl.concat(note ? [h("div", { class: "note", text: note })] : [])),
-        h("button", { class: "btn primary", type: "button", text: last ? "結果を見る" : "次の問題へ", onclick: function () { if (last) finish(); else { sess.idx++; viewQuestion(); } } }),
+      qHeader(sess),
+      h("section", { class: "verdict " + (correct ? "ok" : "ng"), role: "status" }, [
+        svgEl(correct ? OK_SVG : NG_SVG, "vi", "0 0 24 24", ""),
+        h("div", null, [h("b", { text: correct ? "正解！" : "不正解" }), correct ? null : h("span", { text: "正解は " + KEYS[rightPos] })]),
       ]),
-    ]);
-    root.classList.add("has-sheet");
-    var f = root.querySelector(".sheet .btn"); if (f) f.focus({ preventScroll: true });
+      qChips(it, sess),
+      h("p", { class: "q small", text: q.question }),
+      h("div", { class: "answers" }, rows),
+      ce ? h("p", { class: "hint", style: "margin-top:-14px", text: "ほかの選択肢も、押すと解説が開きます。" }) : null,
+      h("section", { class: "card expl", "aria-label": "解説" }, expl.concat(note ? [h("div", { class: "note", text: note })] : [])),
+    ], { noBrand: true, cls: "has-footer", after: [h("div", { class: "footer" }, h("div", { class: "fin" }, next))] });
+    next.focus({ preventScroll: true });
   }
 
   function interrupt() {
@@ -410,7 +489,7 @@
     var correctN = sess.results.filter(function (r) { return r.correct; }).length;
     var rec = { id: "s" + ts, ts: ts, date: td, total: sess.results.length, correct: correctN, seconds: Math.round((ts - sess.startedAt) / 1000), mode: sess.mode, results: sess.results.map(function (r) { return { qid: r.qid, correct: r.correct }; }) };
     Store.addSession(rec);
-    S.result = { rec: rec, snap: snap, prev: prevSnap, items: sess.items };
+    S.result = { rec: rec, snap: snap, prev: prevSnap, items: sess.items, answers: sess.results };
     endSession();
     history.replaceState({}, "", "#/result");
     viewResult();
@@ -418,95 +497,117 @@
 
   /* ---------- 結果 ---------- */
   function fmtTime(sec) { return Math.floor(sec / 60) + "分" + (sec % 60 < 10 ? "0" : "") + (sec % 60) + "秒"; }
+  function ring(rate) {
+    var r = 52, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, rate));
+    var color = p >= 0.8 ? "#1f9d55" : p >= 0.5 ? "#2f6df6" : "#c0393b";
+    return svgEl('<circle cx="60" cy="60" r="' + r + '" fill="none" stroke="#eeeeee" stroke-width="10"/>' +
+      '<circle class="ring-v" cx="60" cy="60" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (c * p).toFixed(1) + " " + c.toFixed(1) + '" transform="rotate(-90 60 60)"/>' +
+      '<text x="60" y="68" text-anchor="middle" font-size="26" font-weight="700" fill="#111111">' + Math.round(p * 100) + '<tspan font-size="14" font-weight="600">%</tspan></text>', "ring", "0 0 120 120", "正答率 " + Math.round(p * 100) + "%");
+  }
+  // 1問分の振り返り（○× と、開くと正解と解説）
+  function reviewItem(r, open) {
+    var q = qById[r.qid]; if (!q) return null;
+    var ce = (window.CHOICE_EXPLANATIONS || {})[q.id];
+    var body = [h("p", { class: "a", text: "正解：" + q.choices[q.answer] })];
+    if (!r.correct && r.chosen != null && r.chosen !== q.answer) {
+      body.push(h("p", { class: "mine", text: "あなたの回答：" + q.choices[r.chosen] }));
+      if (ce && ce[r.chosen]) body.push(h("p", { class: "why", text: ce[r.chosen] }));
+    }
+    body.push(h("p", { text: q.explanation }));
+    return h("details", { class: "ritem", open: open ? true : null }, [
+      h("summary", null, [h("span", { class: "mk " + (r.correct ? "o" : "x"), text: r.correct ? "○" : "×", "aria-label": r.correct ? "正解" : "不正解" }), dot(q.category_id), h("span", { class: "rq", text: q.question })]),
+      h("div", { class: "body" }, body),
+    ]);
+  }
   function viewResult() {
     var R = S.result; if (!R) return viewHome();
     var rec = R.rec, snap = R.snap, prev = R.prev;
+    var results = R.answers || rec.results;
+    var rate = rec.total ? rec.correct / rec.total : 0;
+    var msg = rate >= 0.8 ? "よくできました" : rate >= 0.5 ? "いい調子です" : "復習で取り戻しましょう";
     var ups = [], downs = [];
     cats.forEach(function (c) {
       var a = snapLevel(prev, c.id), b = snapLevel(snap, c.id);
-      if (a && b > a) ups.push(c); else if (a && b && b < a) downs.push(c);
+      if (b && b > a) ups.push(c); else if (a && b && b < a) downs.push(c);
     });
-    var catRows = cats.map(function (c) {
-      var rs = rec.results.map(function (r) { return { r: r, q: qById[r.qid] }; }).filter(function (x) { return x.q && x.q.category_id === c.id; });
-      if (!rs.length) return null;
-      var a = snapLevel(prev, c.id), b = snapLevel(snap, c.id), d = "";
-      if (a && b && a !== b) d = b > a ? h("span", { class: "up", text: " ▲" + (b - a) }) : h("span", { class: "down", text: " ▼" + (a - b) });
-      return h("tr", null, [
-        h("td", { text: short(c) }),
-        h("td", null, h("span", { class: "mark" }, rs.map(function (x) { return h("span", { class: "mark " + (x.r.correct ? "o" : "x"), text: x.r.correct ? "○" : "×", "aria-label": x.r.correct ? "正解" : "不正解" }); }))),
-        h("td", { class: "n" }, [lvLabel(b), d]),
-      ]);
-    });
+    var wrongs = results.filter(function (r) { return !r.correct; });
     var kids = [
-      h("header", { class: "top" }, h("h1", { text: "おつかれさまでした" })),
-      h("p", { class: "hint", style: "margin-top:-4px", text: rec.total + "問・" + fmtTime(rec.seconds) }),
-      h("section", { class: "score", "aria-label": "正解数" }, [h("div", { class: "disc" }, [h("div", { class: "num", html: rec.correct + "<small>/ " + rec.total + "</small>" }), h("div", { class: "hint", text: "正解" })])]),
+      h("header", { class: "top" }, [h("h1", { text: "おつかれさまでした" })]),
+      h("section", { class: "card score2", "aria-label": "結果" }, [
+        ring(rate),
+        h("div", { class: "sc" }, [h("b", { text: msg }), h("p", { html: "<strong>" + rec.correct + "</strong> / " + rec.total + "問 正解" }), h("p", { class: "hint", text: "かかった時間 " + fmtTime(rec.seconds) })]),
+      ]),
+      h("div", { class: "pair" }, [
+        wrongs.length ? h("button", { class: "btn", type: "button", text: "間違えた" + wrongs.length + "問を見直す", onclick: function () { viewWrongs(wrongs); } }) : h("a", { class: "btn", href: "#/home", text: "ホームへ" }),
+        h("button", { class: "btn primary", type: "button", text: "もう一度", onclick: function () { startNormal(rec.total >= 12 ? 12 : 6); } }),
+      ]),
     ];
     ups.forEach(function (c) {
-      kids.push(h("section", { class: "card levelup", role: "status" }, h("div", { class: "row" }, [h("span", { text: "▲" }), short(c) + " が " + lvLabel(snapLevel(prev, c.id)) + " から " + lvLabel(snapLevel(snap, c.id)) + " に上がりました"])));
+      var a = snapLevel(prev, c.id), b = snapLevel(snap, c.id);
+      kids.push(h("section", { class: "card levelup", role: "status" }, h("div", { class: "row" }, [h("span", { text: "▲" }), short(c) + (a ? " が Lv" + a + " から Lv" + b + " に上がりました" : " のレベルが出ました：Lv" + b)])));
     });
     downs.forEach(function (c) {
       kids.push(h("section", { class: "card levelup down", role: "status" }, h("div", { class: "row" }, [h("span", { text: "▼" }), short(c) + " が " + lvLabel(snapLevel(prev, c.id)) + " から " + lvLabel(snapLevel(snap, c.id)) + " に下がりました"])));
     });
-    kids.push(h("section", { class: "card", "aria-label": "前回との比較" }, [
-      h("h2", { text: "前回との比較" }), radar(snap, prev, "前回と今回のレーダー"),
-      h("div", { class: "legend" }, [h("span", null, [h("i"), prev ? "前回" : "比較なし"]), h("span", null, [h("i", { class: "now" }), "今回"])]),
-    ]));
-    kids.push(h("section", { class: "card", "aria-label": "分類別の結果" }, [
-      h("h2", { text: "分類別" }),
-      h("table", { class: "t" }, [h("thead", null, h("tr", null, [h("th", { text: "分類" }), h("th", { text: "結果" }), h("th", { class: "n", text: "レベル" })])), h("tbody", null, catRows)]),
-    ]));
-    var wrongs = rec.results.filter(function (r) { return !r.correct; });
-    var stack = [];
-    if (wrongs.length) {
-      stack.push(h("button", { class: "btn", type: "button", text: "間違えた" + wrongs.length + "問の解説を見る", onclick: function () { viewWrongs(wrongs); } }));
+    kids.push(h("section", { class: "card", "aria-label": "1問ずつの結果" }, [h("h2", { text: "1問ずつ" })].concat(results.map(function (r) { return reviewItem(r, false); }))));
+    // 分類別：この回に出た分類のレベル、まだなら判定まであと何問
+    var st = liveStats();
+    var touched = cats.filter(function (c) { return results.some(function (r) { var q = qById[r.qid]; return q && q.category_id === c.id; }); });
+    var lvCard = [h("h2", { text: "分類別レベル" })];
+    if (hasAnyLevel(snap)) {
+      lvCard.push(radar(snap, prev, "前回と今回のレーダー"));
+      lvCard.push(h("div", { class: "legend" }, [h("span", null, [h("i"), prev ? "前回" : "比較なし"]), h("span", null, [h("i", { class: "now" }), "今回"])]));
     }
-    stack.push(h("button", { class: "btn primary", type: "button", text: "もう一度", onclick: function () { startNormal(rec.total >= 12 ? 12 : 6); } }));
-    stack.push(h("a", { class: "btn ghost", href: "#/home", text: "ホームへ" }));
-    kids.push(h("div", { class: "stack" }, stack));
+    lvCard.push(h("ul", { class: "jlist" }, touched.map(function (c) { return judgeRow(c, st, snap); })));
+    kids.push(h("section", { class: "card", "aria-label": "分類別レベル" }, lvCard));
+    kids.push(h("a", { class: "btn ghost", href: "#/home", text: "ホームへ" }));
     mount(kids);
   }
   function viewWrongs(wrongs) {
-    var det = wrongs.map(function (w) {
-      var q = qById[w.qid];
-      return h("details", { class: "wrong" }, [
-        h("summary", { text: q.question }),
-        h("div", { class: "body" }, [h("p", { class: "a", text: "正解：" + q.choices[q.answer] }), h("p", { text: q.explanation, style: "margin-top:6px" })]),
-      ]);
-    });
     mount([
       h("header", { class: "top" }, [h("h1", { text: "間違えた問題" }), h("button", { class: "btn small ghost", type: "button", text: "結果に戻る", onclick: viewResult })]),
-      h("section", { class: "card" }, det),
+      h("section", { class: "card" }, wrongs.map(function (w) { return reviewItem(w, true); })),
     ]);
   }
 
   /* ---------- 分析 ---------- */
-  var PALETTE = ["#111111", "#2f6df6", "#f5b82e", "#e8681f", "#7c3aed", "#c0393b", "#999999"];
+  var PALETTE = ["#111111"].concat(cats.map(function (c) { return catColor(c.id); }));
+  var TREND_MIN = 3; // 推移のグラフは、セッションがこの回数たまってから出す
   function viewAnalysis() {
     var all = validAnswers();
     var nAns = all.length, ok = all.filter(function (a) { return a.correct; }).length;
     var touched = {}; all.forEach(function (a) { touched[a.qid] = 1; });
     var nPool = pool().length;
     var tcount = Object.keys(touched).length;
+    var streak = L.streakDays(Store.state.sessions.map(function (s) { return s.date; }), today());
     var stats = h("div", { class: "stats" }, [
-      stat(nAns, "累計解答"), stat(nAns ? Math.round(ok / nAns * 100) + "%" : "—", "正答率"), stat(nPool ? Math.round(tcount / nPool * 100) + "%" : "—", "触れた問題"),
+      bigStat(String(streak), "日", "連続"),
+      bigStat(nAns ? String(Math.round(ok / nAns * 100)) : "—", nAns ? "%" : "", "正答率"),
+      bigStat(fmtN(tcount), "/ " + fmtN(nPool), "解いた問題"),
     ]);
 
     // 推移
-    var series = [{ id: "all", name: "総合", get: function (s) { return s.overall; } }].concat(cats.map(function (c) { return { id: c.id, name: short(c), get: function (s) { return s.cats[c.id] ? s.cats[c.id].score : null; } }; }));
-    var ranges = [["7", "7日"], ["30", "30日"], ["all", "全期間"]];
-    var chips = h("div", { class: "seg", style: "margin-top:8px", role: "group", "aria-label": "表示する系列" }, series.map(function (s, i) {
-      return h("button", { class: "chip", type: "button", "aria-pressed": S.series[s.id] ? "true" : "false", text: s.name, onclick: function () { if (S.series[s.id]) delete S.series[s.id]; else S.series[s.id] = true; viewAnalysis(); } });
-    }));
-    var rangeSeg = h("div", { class: "seg", role: "group", "aria-label": "期間" }, ranges.map(function (r) {
-      return h("button", { class: "chip", type: "button", "aria-pressed": S.range === r[0] ? "true" : "false", text: r[1], onclick: function () { S.range = r[0]; viewAnalysis(); } });
-    }));
-    var snaps = Store.state.scores;
-    if (S.range !== "all") { var cut = Date.now() - +S.range * 86400000; snaps = snaps.filter(function (s) { return s.ts >= cut; }); }
-    var chart;
-    if (snaps.length < 1) chart = h("p", { class: "empty", text: "セッションを終えると、ここに推移が表示されます。" });
-    else chart = trendChart(snaps, series);
-    var trend = h("section", { class: "card", "aria-label": "スコア推移" }, [h("div", { class: "head" }, [h("h2", { text: "スコア推移" }), rangeSeg]), chips, chart]);
+    var nSess = Store.state.scores.length;
+    var trend;
+    if (nSess < TREND_MIN) {
+      trend = h("section", { class: "card", "aria-label": "スコア推移" }, [
+        h("h2", { text: "スコア推移" }),
+        h("p", { class: "empty", text: "あと" + (TREND_MIN - nSess) + "回セッションを終えると、点数の推移がグラフで見られます。" }),
+      ]);
+    } else {
+      var series = [{ id: "all", name: "総合", get: function (s) { return s.overall; } }].concat(cats.map(function (c) { return { id: c.id, name: short(c), get: function (s) { return s.cats[c.id] ? s.cats[c.id].score : null; } }; }));
+      var ranges = [["7", "7日"], ["30", "30日"], ["all", "全期間"]];
+      var chips = h("div", { class: "seg", style: "margin-top:8px", role: "group", "aria-label": "表示する系列" }, series.map(function (sr, k) {
+        return h("button", { class: "chip", type: "button", style: "--cc:" + PALETTE[k], "aria-pressed": S.series[sr.id] ? "true" : "false", onclick: function () { if (S.series[sr.id]) delete S.series[sr.id]; else S.series[sr.id] = true; viewAnalysis(); } }, [h("i", { class: "cdot", "aria-hidden": "true" }), sr.name]);
+      }));
+      var rangeSeg = h("div", { class: "seg", role: "group", "aria-label": "期間" }, ranges.map(function (r) {
+        return h("button", { class: "chip", type: "button", "aria-pressed": S.range === r[0] ? "true" : "false", text: r[1], onclick: function () { S.range = r[0]; viewAnalysis(); } });
+      }));
+      var snaps = Store.state.scores;
+      if (S.range !== "all") { var cut = Date.now() - +S.range * 86400000; snaps = snaps.filter(function (s) { return s.ts >= cut; }); }
+      var chart = snaps.length < 1 ? h("p", { class: "empty", text: "この期間の記録はありません。" }) : trendChart(snaps, series);
+      trend = h("section", { class: "card", "aria-label": "スコア推移" }, [h("div", { class: "head" }, [h("h2", { text: "スコア推移" }), rangeSeg]), chips, chart]);
+    }
 
     // 苦手
     var weak = L.weakSubtopics(all, qById, 5);
@@ -514,26 +615,25 @@
     if (!weak.length) weakCard.appendChild(h("p", { class: "empty", text: "回答が増えると、苦手な小項目が表示されます。" }));
     else {
       weak.forEach(function (w) {
-        var st = subById[w.id];
+        var sub = subById[w.id];
         weakCard.appendChild(h("div", { class: "weak-row" }, [
-          h("div", { class: "l" }, [h("span", { text: st.name }), h("span", { text: Math.round(w.rate * 100) + "%（" + w.ok + "/" + w.n + "）" })]),
-          h("div", { class: "b" }, h("i", { style: "width:" + Math.max(3, Math.round(w.rate * 100)) + "%" })),
-          h("div", { class: "c", text: short(catById[st.category_id]) }),
+          h("div", { class: "l" }, [h("span", { text: sub.name }), h("span", { text: Math.round(w.rate * 100) + "%（" + w.ok + "/" + w.n + "）" })]),
+          h("div", { class: "b" }, h("i", { style: "width:" + Math.max(3, Math.round(w.rate * 100)) + "%;background:" + catColor(sub.category_id) })),
+          h("div", { class: "c" }, [dot(sub.category_id), short(catById[sub.category_id])]),
         ]));
       });
       weakCard.appendChild(h("div", { class: "stack" }, h("button", { class: "btn", type: "button", text: "苦手な小項目だけで出題", onclick: function () {
         startSession({ categoryIds: cats.map(function (c) { return c.id; }), total: 12, subtopicIds: weak.map(function (w) { return w.id; }) });
       } })));
     }
-    var streak = L.streakDays(Store.state.sessions.map(function (s) { return s.date; }), today());
     mount([
       h("header", { class: "top" }, h("h1", { text: "分析" })),
       stats,
-      h("p", { class: "hint", style: "margin-top:8px", text: "連続 " + streak + "日・セッション " + Store.state.sessions.length + "回" }),
+      h("p", { class: "hint", style: "margin-top:-14px", text: "回答 " + fmtN(nAns) + "回（中断した回も含む）・セッション " + Store.state.sessions.length + "回" }),
       trend, weakCard,
     ], { nav: "analysis" });
   }
-  function stat(v, l) { return h("div", { class: "stat" }, [h("b", { text: String(v) }), h("span", { text: l })]); }
+  function bigStat(v, unit, l) { return h("div", { class: "stat" }, [h("span", { text: l }), h("b", null, [v, unit ? h("small", { text: unit }) : null])]); }
 
   function trendChart(snaps, series) {
     var W = 340, H = 190, pl = 30, pr = 10, pt = 10, pb = 24;
@@ -612,16 +712,17 @@
       rd.readAsText(f);
     } });
     var nRev = D.questions.filter(function (q) { return q.status === "reviewed"; }).length;
+    var owner = isOwner();
     mount([
       h("header", { class: "top" }, [h("h1", { text: "設定" }), h("a", { class: "btn small ghost", href: "#/home", text: "戻る" })]),
-      h("section", { class: "card" }, [
+      owner ? h("section", { class: "card" }, [
         h("label", { class: "switch", for: "inc" }, [h("span", { text: "確認前の問題も出題する" }), cb]),
         h("p", { class: "hint", text: "確認済み " + nRev + "問のほか、確認前の " + (D.questions.length - nRev) + "問を含めます。" }),
-      ]),
-      analysisCard(),
+      ]) : null,
+      owner ? analysisCard() : null,
       h("section", { class: "card" }, [
         h("h2", { text: "記録のバックアップ" }),
-        h("p", { class: "hint", text: "記録は、サーバーではなく、この端末のブラウザの中にだけ保存されます。ブラウザのデータを消したときや、長く使わなかったときに、消えることがあります。ときどき「分析用データを送る」か「記録を書き出す」で、控えを残してください。" }),
+        h("p", { class: "hint", text: "記録は、サーバーではなく、この端末のブラウザの中にだけ保存されます。ブラウザのデータを消したときや、長く使わなかったときに、消えることがあります。ときどき「記録を書き出す」で、控えを残してください。" }),
         h("p", { class: "hint", id: "storage-state", text: "保存の状態：確認中…" }),
         h("div", { class: "stack" }, [
           h("button", { class: "btn", type: "button", text: "記録を書き出す", onclick: exportData }),
@@ -723,6 +824,7 @@
     if (hash === "#/analysis") return viewAnalysis();
     if (hash === "#/review") return viewReview();
     if (hash === "#/settings") return viewSettings();
+    if (hash.indexOf("#/study") === 0 && !isOwner()) { history.replaceState({}, "", "#/home"); return viewHome(); }
     if (hash === "#/study") return window.Study.viewList();
     if (hash.indexOf("#/study/") === 0) return window.Study.viewReader(decodeURIComponent(hash.slice(8)));
     if (hash.indexOf("#/cert") === 0) history.replaceState({}, "", "#/home"); // 以前のブックマークはホームへ
@@ -753,8 +855,9 @@
     ]);
   }
   Store.init().then(function () {
+    applyOwnerParam();
     route();
-    window.Study.preload().then(refreshNav);
+    if (isOwner()) window.Study.preload().then(refreshNav);
     if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) navigator.serviceWorker.register("sw.js").catch(function () {});
   }, viewStorageError);
   window.__quiz = { S: S, Store: Store };
