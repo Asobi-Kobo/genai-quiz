@@ -8,8 +8,39 @@ function eq(a, b, m) { n++; if (JSON.stringify(a) !== JSON.stringify(b)) { fails
 function mk(d, ok, count) { var a = []; for (var i = 0; i < count; i++) a.push({ qid: "q" + d + i, difficulty: d, correct: i < ok }); return a; }
 // 満点
 eq(L.computeScore([].concat(mk(1, 20, 20), mk(2, 20, 20), mk(3, 20, 20))).score, 100, "perfect");
-// 分母は最低5: 用語2問正解のみ → 20*2/5 = 8
-eq(L.computeScore(mk(1, 2, 2)).score, 8, "denominator floor");
+// 分母は最低10: 用語2問正解のみ → 25*2/10 = 5
+eq(L.computeScore(mk(1, 2, 2)).score, 5, "denominator floor");
+// --- 難しさの重みと、上のレベルの条件（SCORE_VERSION 2） ---
+function lvOf(ans, prev) { var r = L.computeScore(ans, prev); return L.nextLevel(prev || 0, r.score, r.count, r.cap); }
+// 以前は15問（用語5・原理5・判断4/5）で Lv5 になった。いまは Lv3
+eq(lvOf([].concat(mk(1, 5, 5), mk(2, 5, 5), mk(3, 4, 5))), 3, "15 answers no longer reach lv5");
+// 用語だけ満点なら Lv2 まで
+var easy = L.computeScore(mk(1, 20, 20));
+eq([easy.score, easy.cap, lvOf(mk(1, 20, 20))], [25, 2, 2], "terms only caps at lv2");
+// Lv.1 の問題は半分の重さ: 20問正解で用語満点と同じ、10問正解なら半分
+function intro(ok, count) { return mk(1, ok, count).map(function (a) { a.intro = true; return a; }); }
+eq([L.computeScore(intro(20, 20)).score, L.computeScore(intro(10, 10)).score], [25, 12.5], "intro weight half");
+// 1問あたりの伸び: 判断の正解は用語の正解より大きい
+eq(L.computeScore(mk(3, 1, 1)).raw > L.computeScore(mk(1, 1, 1)).raw * 1.5, true, "hard answer counts more");
+// 判断4問では点が足りても Lv3 で頭打ち、5問目で Lv4
+var no3 = [].concat(mk(1, 20, 20), mk(2, 20, 20));
+var four = L.computeScore(no3.concat(mk(3, 4, 4)));
+eq([four.raw, four.cap, four.score, lvOf(no3.concat(mk(3, 4, 4)))], [76, 3, 64.9, 3], "lv4 needs 5 judgement answers");
+eq(lvOf(no3.concat(mk(3, 5, 5))), 4, "lv4 with 5 judgement answers");
+// Lv5 は判断10問以上・正答率80%以上
+eq(lvOf(no3.concat(mk(3, 7, 9))), 4, "lv5 needs 10 judgement answers");
+eq(lvOf(no3.concat(mk(3, 9, 10))), 5, "lv5 at 90%");
+eq(lvOf(no3.concat(mk(3, 7, 10))), 4, "lv5 needs 80%");
+// 一度届いた Lv5 は 70% まで保つ。それを下回ると条件の上限まで下がる
+eq(lvOf(no3.concat(mk(3, 7, 10)), 5), 5, "lv5 kept at 70%");
+eq(lvOf(no3.concat(mk(3, 6, 10)), 5), 4, "lv5 lost below 70%");
+// Lv3 は原理5問以上・60%以上
+eq(lvOf([].concat(mk(1, 20, 20), mk(2, 2, 4), mk(3, 0, 0))), 2, "lv3 needs 5 principle answers");
+// 次のレベルの条件
+var r3 = L.computeScore(no3.concat(mk(3, 2, 2)));
+eq(L.nextGate(3, r3), { difficulty: 3, more: 3, rate: 0.6, now: 1 }, "next gate more");
+eq(L.nextGate(2, r3), null, "next gate met");
+eq(L.nextGate(4, L.computeScore(no3.concat(mk(3, 6, 10)))), { difficulty: 3, more: 0, rate: 0.8, now: 0.6 }, "next gate rate");
 // 直近20件のみ: 先頭20誤答のあと20正解 → 満点の用語
 eq(L.computeScore(mk(1, 0, 20).concat(mk(1, 20, 20)).map(function (a, i) { a.qid = "x" + i; return a; })).rates[1], 1, "window 20");
 // レベル境界

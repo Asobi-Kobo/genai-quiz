@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var L = window.Logic, Store = window.Store, D = window.QUIZ_DATA;
-  var APP_VERSION = "v14"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
+  var APP_VERSION = "v15"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
   var root = document.getElementById("app");
 
   var cats = D.categories;
@@ -129,11 +129,48 @@
   function catAnswers(cid, answers) {
     return answers.filter(function (a) { return a.category_id === cid; });
   }
+  // レベルの計算用。Lv.1（はじめての人向け）の問題かどうかを付ける
+  function scoreOf(cid, answers, prevLevel) {
+    return L.computeScore(catAnswers(cid, answers).map(function (a) {
+      var q = qById[a.qid];
+      return { qid: a.qid, difficulty: a.difficulty, correct: a.correct, ts: a.ts, intro: !!(q && q.intro) };
+    }), prevLevel);
+  }
   function liveStats() {
-    var all = validAnswers();
+    var all = validAnswers(), snap = lastSnap();
     var out = {};
-    cats.forEach(function (c) { out[c.id] = L.computeScore(catAnswers(c.id, all)); });
+    cats.forEach(function (c) { out[c.id] = scoreOf(c.id, all, snapLevel(snap, c.id)); });
     return out;
+  }
+  // 1回分のレベルの記録を作る。answers はその時点までの回答、prevSnap は1つ前の記録
+  function makeSnap(ts, date, answers, prevSnap) {
+    var snap = { ts: ts, date: date, v: L.SCORE_VERSION, cats: {} };
+    var totalScore = 0;
+    cats.forEach(function (c) {
+      var pl = snapLevel(prevSnap, c.id);
+      var r = scoreOf(c.id, answers, pl);
+      var lv = L.nextLevel(pl, r.score, r.count, r.cap);
+      snap.cats[c.id] = { score: r.score, level: lv, count: r.count };
+      totalScore += r.score;
+    });
+    snap.overall = Math.round(totalScore / cats.length * 10) / 10;
+    return snap;
+  }
+  /* レベルの計算のしかたが変わったら（v が古い記録があれば）、これまでの記録を回答履歴から計算し直す。
+     各回の記録は、その回の時点までの回答だけで作る。前回・1週間前・1か月前との比較も新しい計算でそろう。 */
+  function rescoreIfNeeded() {
+    var list = Store.state.scores;
+    if (!list.length || list.every(function (s) { return s.v === L.SCORE_VERSION; })) return false;
+    var all = validAnswers().slice().sort(function (a, b) { return a.ts - b.ts; });
+    var out = [], prev = null, k = 0, upto = [];
+    list.forEach(function (old) {
+      while (k < all.length && all[k].ts <= old.ts) upto.push(all[k++]);
+      var snap = makeSnap(old.ts, old.date, upto, prev);
+      out.push(snap);
+      prev = snap;
+    });
+    Store.replaceScores(out);
+    return true;
   }
   function lastSnap() { var s = Store.state.scores; return s.length ? s[s.length - 1] : null; }
   function snapBefore(ts) {
@@ -217,6 +254,29 @@
     var rest = Math.max(0, L.JUDGE_MIN - n);
     return { lv: 0, rest: rest, done: n, label: rest ? "あと" + rest + "問" : "次の回で判定" };
   }
+  // レベルが出ている分類：次のレベルまでの進み具合と、足りない条件
+  function nextInfo(cid, st, snap) {
+    var lv = snapLevel(snap, cid), r = st[cid];
+    if (!lv || !r) return null;
+    if (lv >= 5) return { lv: lv, top: true, pct: 100 };
+    var lo = L.LEVEL_MIN[lv], hi = L.LEVEL_MIN[lv + 1];
+    var pct = Math.max(0, Math.min(100, (r.raw - lo) / (hi - lo) * 100));
+    var g = L.nextGate(lv, r), need = "";
+    if (g) {
+      var name = DIFF[g.difficulty] + "の問題（クイズの" + (g.difficulty === 3 ? "Lv.5" : "Lv.4") + "）";
+      need = g.more ? name + "をあと" + g.more + "問" : name + "の正答率を" + Math.round(g.rate * 100) + "%以上に（いま" + Math.round(g.now * 100) + "%）";
+    }
+    return { lv: lv, pct: pct, need: need };
+  }
+  function levelRow(c, st, snap) {
+    var x = nextInfo(c.id, st, snap);
+    if (!x) return judgeRow(c, st, snap);
+    return h("li", { class: "jrow" }, [
+      h("div", { class: "jl" }, [dot(c.id), h("span", { class: "jn", text: short(c) }), h("span", { class: "jr", text: "Lv" + x.lv + (x.top ? "（最高）" : " → Lv" + (x.lv + 1)) })]),
+      h("div", { class: "jb", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(x.pct)), "aria-label": short(c) + "の次のレベルまでの進み具合" }, h("i", { style: "width:" + x.pct + "%;background:" + catColor(c.id) })),
+      x.need ? h("p", { class: "jneed", text: "上がるには：" + x.need }) : null,
+    ]);
+  }
   function judgeRow(c, st, snap) {
     var j = judgeInfo(c.id, st, snap);
     return h("li", { class: "jrow" }, [
@@ -290,7 +350,6 @@
 
     // 分類別レベル。レベルが1つも出ていなければ、レーダーの代わりに「判定まであと何問」を出す
     var levelKids = [];
-    var judging = cats.filter(function (c) { return !snapLevel(snap, c.id); });
     if (hasAnyLevel(snap)) {
       var kinds = [["prev", "前回"], ["week", "1週間前"], ["month", "1か月前"]];
       var seg = h("div", { class: "seg", role: "group", "aria-label": "比較する時点" }, kinds.map(function (k) {
@@ -299,7 +358,8 @@
       levelKids.push(h("div", { class: "head" }, [h("h2", { text: "分類別レベル" }), seg]));
       levelKids.push(radar(snap, base, "分類別の得点レーダー"));
       levelKids.push(h("div", { class: "legend" }, [h("span", null, [h("i"), base ? kinds.filter(function (k) { return k[0] === S.comp; })[0][1] : "比較なし"]), h("span", null, [h("i", { class: "now" }), "今回"])]));
-      if (judging.length) levelKids.push(h("ul", { class: "jlist" }, judging.map(function (c) { return judgeRow(c, st, snap); })));
+      levelKids.push(h("ul", { class: "jlist" }, cats.map(function (c) { return levelRow(c, st, snap); })));
+      levelKids.push(h("p", { class: "hint jnote", text: "難しい問題ほどレベルが伸びます。Lv3には原理、Lv4から上には判断の問題で正解を重ねることが必要です。" }));
     } else {
       levelKids.push(h("h2", { text: "分類別レベル" }));
       levelKids.push(h("p", { class: "hint", text: "分類ごとに" + L.JUDGE_MIN + "問解くと、レベルが出ます。" }));
@@ -510,15 +570,7 @@
     var ts = Date.now(), td = today();
     var all = validAnswers();
     var prevSnap = lastSnap();
-    var snap = { ts: ts, date: td, cats: {} };
-    var totalScore = 0;
-    cats.forEach(function (c) {
-      var r = L.computeScore(catAnswers(c.id, all));
-      var lv = L.nextLevel(snapLevel(prevSnap, c.id), r.score, r.count);
-      snap.cats[c.id] = { score: r.score, level: lv, count: r.count };
-      totalScore += r.score;
-    });
-    snap.overall = Math.round(totalScore / cats.length * 10) / 10;
+    var snap = makeSnap(ts, td, all, prevSnap);
     Store.addScore(snap);
     var correctN = sess.results.filter(function (r) { return r.correct; }).length;
     var rec = { id: "s" + ts, ts: ts, date: td, total: sess.results.length, correct: correctN, seconds: Math.round((ts - sess.startedAt) / 1000), mode: sess.mode, results: sess.results.map(function (r) { return { qid: r.qid, correct: r.correct }; }) };
@@ -592,7 +644,7 @@
       lvCard.push(radar(snap, prev, "前回と今回のレーダー"));
       lvCard.push(h("div", { class: "legend" }, [h("span", null, [h("i"), prev ? "前回" : "比較なし"]), h("span", null, [h("i", { class: "now" }), "今回"])]));
     }
-    lvCard.push(h("ul", { class: "jlist" }, touched.map(function (c) { return judgeRow(c, st, snap); })));
+    lvCard.push(h("ul", { class: "jlist" }, touched.map(function (c) { return levelRow(c, st, snap); })));
     kids.push(h("section", { class: "card", "aria-label": "分類別レベル" }, lvCard));
     kids.push(h("a", { class: "btn ghost", href: "#/home", text: "ホームへ" }));
     mount(kids);
@@ -737,6 +789,7 @@
         ask(msg, "読み込む", "キャンセル", parsed.kind !== "analysis").then(function (ok) {
           if (!ok) return;
           Store.importJson(rd.result).then(function (r) {
+            rescoreIfNeeded();
             toast(r.kind === "analysis" ? "回答 " + r.added + "件を追加しました" : "読み込みました");
             viewSettings();
           }, function (err) { toast(err.message); });
@@ -890,6 +943,7 @@
   }
   Store.init().then(function () {
     applyOwnerParam();
+    rescoreIfNeeded();
     route();
     if (isOwner()) window.Study.preload().then(refreshNav);
     if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) navigator.serviceWorker.register("sw.js").catch(function () {});

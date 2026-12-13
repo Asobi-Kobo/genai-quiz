@@ -186,6 +186,12 @@
       },
       addSession: function (s) { if (mode === "failed") return; state.sessions.push(s); write("sessions", function (o) { o.put(s); }); },
       addScore: function (s) { if (mode === "failed") return; state.scores.push(s); write("scores", function (o) { o.put(s); }); },
+      // 計算のしかたが変わったときに、レベルの記録をまとめて書き直す（ts が同じものは上書き）
+      replaceScores: function (list) {
+        if (mode === "failed") return;
+        state.scores = list.slice();
+        write("scores", function (o) { list.forEach(function (s) { o.put(s); }); });
+      },
       setReview: function (qid, r) {
         if (mode === "failed") return;
         if (r === null) { delete state.reviews[qid]; write("reviews", function (o) { o.delete(qid); }); }

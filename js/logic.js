@@ -5,11 +5,26 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var WEIGHTS = { 1: 20, 2: 35, 3: 45 };
+  /* 分類別レベルの計算（SCORE_VERSION 2）
+     - 難しい問題ほど点が大きい：用語 25点・原理 35点・判断 40点（満点100）
+     - 難易度ごとの直近20問の正答率で決める。分母は最低10問なので、数問の正解では満点にならない
+     - Lv.1（はじめての人向け）の問題は、用語の半分の重さで数える
+     - Lv3 から上は、その難しさの問題を解いていないと届かない（GATES） */
+  var SCORE_VERSION = 2;
+  var WEIGHTS = { 1: 25, 2: 35, 3: 40 };
   var WINDOW = 20; // 難易度ごとに直近20回答
-  var MIN_DENOM = 5; // 正答率の分母の下限
+  var MIN_DENOM = 10; // 正答率の分母の下限（重みの合計）
+  var INTRO_WEIGHT = 0.5; // Lv.1 の問題の重さ
   var JUDGE_MIN = 10; // 分類の回答がこの数に満たなければ「判定中」
   var LEVEL_MIN = [0, 0, 25, 45, 65, 85]; // index = レベル。Lv1 は 0 点から
+  // このレベル以上になるには、difficulty の問題を n 問以上解き、正答率 rate 以上が必要。
+  // 一度届いたレベルは、正答率が rate − GATE_KEEP を下回るまで保つ。
+  var GATES = {
+    3: { difficulty: 2, n: 5, rate: 0.6 },
+    4: { difficulty: 3, n: 5, rate: 0.6 },
+    5: { difficulty: 3, n: 10, rate: 0.8 },
+  };
+  var GATE_KEEP = 0.1;
   var DEMOTE_MARGIN = 5;
   var REVIEW_DAYS = [1, 3, 7];
   var GRADUATE_STREAK = 3;
@@ -42,23 +57,60 @@
     return Math.round((db - da) / 86400000);
   }
 
-  /* answers: [{qid, difficulty, correct, ts}]（古い→新しい順）。
-     戻り値: {score, rates:{1,2,3}, count} */
-  function computeScore(answers) {
+  /* answers: [{qid, difficulty, correct, ts, intro?}]（古い→新しい順）。
+     prevLevel: 直前のレベル（条件を保つかの判定に使う。なければ 0）。
+     戻り値: {score, raw, cap, rates:{1,2,3}, n:{1,2,3}, hit:{1,2,3}（重みなしの正答率）, count}
+       raw = 重み付きの点数、cap = 条件から見た上限レベル、score = 上限で頭打ちにした点数（レーダーに出す） */
+  function computeScore(answers, prevLevel) {
     var by = { 1: [], 2: [], 3: [] };
     answers.forEach(function (a) {
       if (by[a.difficulty]) by[a.difficulty].push(a);
     });
-    var score = 0;
-    var rates = {};
+    var raw = 0;
+    var rates = {}, ns = {}, gateRates = {};
     [1, 2, 3].forEach(function (d) {
       var list = by[d].slice(-WINDOW);
-      var ok = list.filter(function (a) { return a.correct; }).length;
-      var rate = ok / Math.max(list.length, MIN_DENOM);
+      var w = 0, ok = 0, hit = 0;
+      list.forEach(function (a) {
+        var x = a.intro ? INTRO_WEIGHT : 1;
+        w += x;
+        if (a.correct) { ok += x; hit++; }
+      });
+      var rate = ok / Math.max(w, MIN_DENOM);
       rates[d] = rate;
-      score += WEIGHTS[d] * rate;
+      ns[d] = list.length;
+      gateRates[d] = list.length ? hit / list.length : 0;
+      raw += WEIGHTS[d] * rate;
     });
-    return { score: Math.round(score * 10) / 10, rates: rates, count: answers.length };
+    raw = Math.round(raw * 10) / 10;
+    var cap = levelCap(ns, gateRates, prevLevel || 0);
+    var score = cap < 5 ? Math.min(raw, LEVEL_MIN[cap + 1] - 0.1) : raw;
+    return { score: Math.round(score * 10) / 10, raw: raw, cap: cap, rates: rates, n: ns, hit: gateRates, count: answers.length };
+  }
+
+  /* 条件から見た上限レベル。条件を満たさない一番低いレベルの1つ下。 */
+  function levelCap(ns, gateRates, prevLevel) {
+    for (var lv = 3; lv <= 5; lv++) {
+      if (!gateMet(lv, ns, gateRates, prevLevel)) return lv - 1;
+    }
+    return 5;
+  }
+  function gateMet(lv, ns, gateRates, prevLevel) {
+    var g = GATES[lv];
+    if (!g) return true;
+    var need = prevLevel >= lv ? g.rate - GATE_KEEP : g.rate;
+    return ns[g.difficulty] >= g.n && gateRates[g.difficulty] >= need - 1e-9;
+  }
+
+  /* 次のレベルに上がるための条件で、まだ満たしていないもの。
+     戻り値: null（点数だけ）または {difficulty, more: あと何問, rate: 必要な正答率, now: 今の正答率} */
+  function nextGate(level, r) {
+    var g = GATES[level + 1];
+    if (!g || !r) return null;
+    var n = r.n[g.difficulty] || 0;
+    var now = r.hit[g.difficulty] || 0;
+    if (n >= g.n && now >= g.rate - 1e-9) return null;
+    return { difficulty: g.difficulty, more: Math.max(0, g.n - n), rate: g.rate, now: now };
   }
 
   function levelFromScore(score) {
@@ -68,12 +120,15 @@
   }
 
   /* 昇格は即時、降格は現レベルの下限 − 5 点以下になったときだけ。
+     cap（条件から見た上限）を超えるレベルにはしない。条件を保てなくなったら cap まで下げる。
      回答数が10未満なら 0（判定中）。 */
-  function nextLevel(prevLevel, score, count) {
+  function nextLevel(prevLevel, score, count, cap) {
     if (count < JUDGE_MIN) return 0;
-    var target = levelFromScore(score);
+    if (cap == null) cap = 5;
+    var target = Math.min(levelFromScore(score), cap);
     if (!prevLevel) return target;
     if (target >= prevLevel) return target;
+    if (prevLevel > cap) return target;
     if (score <= LEVEL_MIN[prevLevel] - DEMOTE_MARGIN) return target;
     return prevLevel;
   }
@@ -314,10 +369,10 @@
   return {
     certAllocate: certAllocate, certPick: certPick, certCorrect: certCorrect,
     buildAnalysisExport: buildAnalysisExport, clampChapter: clampChapter,
-    WEIGHTS: WEIGHTS, WINDOW: WINDOW, LEVEL_MIN: LEVEL_MIN, RATIOS: RATIOS,
+    WEIGHTS: WEIGHTS, WINDOW: WINDOW, LEVEL_MIN: LEVEL_MIN, RATIOS: RATIOS, GATES: GATES, SCORE_VERSION: SCORE_VERSION,
     REVIEW_DAYS: REVIEW_DAYS, JUDGE_MIN: JUDGE_MIN,
     dateStr: dateStr, addDays: addDays, daysBetween: daysBetween,
-    computeScore: computeScore, levelFromScore: levelFromScore, nextLevel: nextLevel,
+    computeScore: computeScore, levelFromScore: levelFromScore, nextLevel: nextLevel, nextGate: nextGate,
     updateReview: updateReview, dueReviews: dueReviews,
     shuffle: shuffle, buildSession: buildSession,
     weakSubtopics: weakSubtopics, streakDays: streakDays,

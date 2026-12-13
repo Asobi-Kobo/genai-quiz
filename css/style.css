@@ -677,6 +677,8 @@ button.chip[aria-pressed="true"] .cdot { box-shadow: 0 0 0 1.5px #fff; }
 .jr.muted { color: var(--ink-muted); font-weight: 600; }
 .jb { height: 5px; margin: 6px 0 0 16px; background: var(--track); border-radius: 3px; overflow: hidden; }
 .jb i { display: block; height: 100%; border-radius: 3px; }
+.jneed { margin: 4px 0 0 16px; font-size: 11.5px; color: var(--ink-muted); line-height: 1.5; }
+.jnote { margin-top: 12px; font-size: 12px; }
 
 /* 分類を選ぶ */
 .picks { display: grid; gap: 10px; }
