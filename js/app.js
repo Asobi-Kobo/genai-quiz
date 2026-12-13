@@ -14,6 +14,20 @@
   var CAT_COLORS = { c1: "#2f6df6", c2: "#7c3aed", c3: "#e8681f", c4: "#0e9384", c5: "#c98a00", c6: "#d6457a" };
   function catColor(cid) { return CAT_COLORS[cid] || "#666666"; }
   var GOAL = 6; // 今日の目標（問）
+  // クイズのレベル。今の難易度（用語・原理・判断）をそのまま使い、用語だけを基礎の2分類とそれ以外に分ける
+  var BASIC_CATS = { c1: true, c2: true };
+  var QLEVELS = [
+    { id: "all", name: "すべて", test: function () { return true; } },
+    { id: "l1", name: "入門", test: function (q) { return q.difficulty === 1 && BASIC_CATS[q.category_id]; } },
+    { id: "l2", name: "初級", test: function (q) { return q.difficulty === 1 && !BASIC_CATS[q.category_id]; } },
+    { id: "l3", name: "中級", test: function (q) { return q.difficulty === 2; } },
+    { id: "l4", name: "上級", test: function (q) { return q.difficulty === 3; } },
+  ];
+  function curQLevel() {
+    var id = Store.state.settings.quizLevel;
+    return QLEVELS.filter(function (l) { return l.id === id; })[0] || QLEVELS[0];
+  }
+  function levelPool(lv) { return pool().filter(lv.test); }
 
   var S = { session: null, result: null, base: "prev", range: "30", series: { all: true }, comp: "prev" };
 
@@ -220,6 +234,18 @@
     }
     return h("ul", { class: "week", "aria-label": "この7日間" }, out);
   }
+  function levelPicker() {
+    var cur = curQLevel();
+    var n = levelPool(cur).length;
+    return h("div", { class: "qlv" }, [
+      h("div", { class: "seg", role: "group", "aria-label": "クイズのレベル" }, QLEVELS.map(function (l) {
+        return h("button", { class: "chip", type: "button", "aria-pressed": cur.id === l.id ? "true" : "false", text: l.name, onclick: function () {
+          Store.state.settings.quizLevel = l.id; Store.saveSettings(); viewHome();
+        } });
+      })),
+      h("p", { class: "hint", text: (cur.id === "all" ? "全レベルから、分類のレベルに合わせて出題（" : cur.name + "：" + ({ l1: "基礎2分類の用語", l2: "応用4分類の用語", l3: "しくみ・原理", l4: "状況での判断" })[cur.id] + "（") + fmtN(n) + "問）" }),
+    ]);
+  }
   function viewHome() {
     var snap = lastSnap(), st = liveStats();
     var dates = Store.state.sessions.map(function (s) { return s.date; });
@@ -241,6 +267,7 @@
       ]),
       h("div", { class: "gauge" + (reached ? " full" : ""), role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(GOAL), "aria-valuenow": String(Math.min(nToday, GOAL)), "aria-label": "今日の目標の進み具合" }, h("i", { style: "width:" + Math.min(100, nToday / GOAL * 100) + "%" })),
       weekRow(),
+      levelPicker(),
       h("div", { class: "stack" }, [
         h("button", { class: "btn primary big", type: "button", onclick: function () { startNormal(12); } }, ["12問に挑戦する", h("span", { class: "sub", text: "約8分" })]),
         h("div", { class: "pair" }, [
@@ -319,10 +346,14 @@
     cats.forEach(function (c) { m[c.id] = snapLevel(snap, c.id); });
     return m;
   }
-  function startNormal(total) { startSession({ categoryIds: cats.map(function (c) { return c.id; }), total: total, withReview: true }); }
+  function startNormal(total) {
+    var lv = curQLevel(), p = levelPool(lv);
+    var ids = cats.filter(function (c) { return p.some(function (q) { return q.category_id === c.id; }); }).map(function (c) { return c.id; });
+    startSession({ categoryIds: ids, total: total, withReview: true, pool: p, qlevel: lv.id === "all" ? null : lv.name });
+  }
   function startSession(o) {
     var due = o.withReview ? L.dueReviews(Store.state.reviews, today()).map(function (r) { return r.qid; }) : [];
-    var items = L.buildSession({ pool: pool(), total: o.total, categoryIds: o.categoryIds, levels: levelsMap(), dueIds: due, lastSeen: lastSeenMap(), subtopicIds: o.subtopicIds });
+    var items = L.buildSession({ pool: o.pool || pool(), total: o.total, categoryIds: o.categoryIds, levels: levelsMap(), dueIds: due, lastSeen: lastSeenMap(), subtopicIds: o.subtopicIds });
     begin(items, o);
   }
   function startReview() {
@@ -335,7 +366,7 @@
     if (!items.length) { toast("出題できる問題がありません"); return; }
     items.forEach(function (it) { it.perm = L.shuffle([0, 1, 2, 3]); });
     S.session = { items: items, idx: 0, startedAt: Date.now(), results: [], mode: o.mode || "normal", sel: null, unsure: false, answered: false,
-      reportId: o.reportId, topicId: o.topicId, returnHash: o.returnHash };
+      reportId: o.reportId, topicId: o.topicId, returnHash: o.returnHash, qlevel: o.qlevel };
     history.pushState({ quiz: true }, "", "#/quiz");
     viewQuestion();
   }
@@ -350,6 +381,7 @@
   }
   function qChips(it, sess) {
     var kids = [catChip(it.q.category_id)];
+    if (sess.qlevel) kids.push(h("span", { class: "chip", text: sess.qlevel }));
     if (it.review) kids.push(h("span", { class: "chip orange", text: "復習" }));
     kids.push(h("span", { class: "qno", text: "第" + (sess.idx + 1) + "問 / " + sess.items.length }));
     return h("div", { class: "chips" }, kids);
