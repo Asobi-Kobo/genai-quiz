@@ -412,7 +412,7 @@
   function answerRow(q, orig, pos, chosenOrig, ce) {
     var isOk = orig === q.answer, isMine = orig === chosenOrig;
     var cls = "arow" + (isOk ? " correct" : isMine ? " wrong" : "");
-    var tag = isOk ? (isMine ? "正解・あなたの回答" : "正解") : isMine ? "あなたの回答" : null;
+    var tag = isOk ? "正解" : isMine ? "あなたの回答" : null;
     var head = [h("span", { class: "k", text: KEYS[pos] }), h("span", { class: "t", text: q.choices[orig] }), tag ? h("span", { class: "tag", text: tag }) : null];
     if (!ce) return h("div", { class: cls }, h("div", { class: "ah" }, head));
     return h("details", { class: cls, open: isOk || isMine ? true : null }, [
@@ -515,7 +515,7 @@
     }
     body.push(h("p", { text: q.explanation }));
     return h("details", { class: "ritem", open: open ? true : null }, [
-      h("summary", null, [h("span", { class: "mk " + (r.correct ? "o" : "x"), text: r.correct ? "○" : "×", "aria-label": r.correct ? "正解" : "不正解" }), dot(q.category_id), h("span", { class: "rq", text: q.question })]),
+      h("summary", null, [h("span", { class: "mk " + (r.correct ? "o" : "x"), text: r.correct ? "✓" : "✕", "aria-label": r.correct ? "正解" : "不正解" }), dot(q.category_id), h("span", { class: "rq", text: q.question })]),
       h("div", { class: "body" }, body),
     ]);
   }
