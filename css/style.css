@@ -837,6 +837,6 @@ body.reading { overflow: hidden; }
 
 /* クイズのレベル */
 .qlv { display: grid; gap: 4px; }
-.qlv .seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.qlv .seg { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .qlv button.chip { justify-content: center; padding: 0 4px; }
 .qlv .hint { margin-top: 2px; }

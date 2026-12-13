@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var L = window.Logic, Store = window.Store, D = window.QUIZ_DATA;
-  var APP_VERSION = "v13"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
+  var APP_VERSION = "v14"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
   var root = document.getElementById("app");
 
   var cats = D.categories;
@@ -14,14 +14,16 @@
   var CAT_COLORS = { c1: "#2f6df6", c2: "#7c3aed", c3: "#e8681f", c4: "#0e9384", c5: "#c98a00", c6: "#d6457a" };
   function catColor(cid) { return CAT_COLORS[cid] || "#666666"; }
   var GOAL = 6; // 今日の目標（問）
-  // クイズのレベル。今の難易度（用語・原理・判断）をそのまま使い、用語だけを基礎の2分類とそれ以外に分ける
+  // クイズのレベル。Lv.1 は js/intro-data.js の問題（intro）、Lv.2〜5 は今の難易度（用語・原理・判断）をそのまま使い、用語だけを基礎の2分類とそれ以外に分ける。
+  // id は保存済みの設定と対応させるため変えない（l1=旧「入門」→ Lv.2 …）。表示名と説明はここだけで変えられる。
   var BASIC_CATS = { c1: true, c2: true };
   var QLEVELS = [
-    { id: "all", name: "すべて", test: function () { return true; } },
-    { id: "l1", name: "入門", test: function (q) { return q.difficulty === 1 && BASIC_CATS[q.category_id]; } },
-    { id: "l2", name: "初級", test: function (q) { return q.difficulty === 1 && !BASIC_CATS[q.category_id]; } },
-    { id: "l3", name: "中級", test: function (q) { return q.difficulty === 2; } },
-    { id: "l4", name: "上級", test: function (q) { return q.difficulty === 3; } },
+    { id: "all", name: "すべて", desc: "全レベルから、分類のレベルに合わせて出題", test: function () { return true; } },
+    { id: "l0", name: "Lv.1", desc: "はじめての人向けのやさしい問題", test: function (q) { return !!q.intro; } },
+    { id: "l1", name: "Lv.2", desc: "基礎2分類の用語", test: function (q) { return !q.intro && q.difficulty === 1 && BASIC_CATS[q.category_id]; } },
+    { id: "l2", name: "Lv.3", desc: "応用4分類の用語", test: function (q) { return !q.intro && q.difficulty === 1 && !BASIC_CATS[q.category_id]; } },
+    { id: "l3", name: "Lv.4", desc: "しくみ・原理", test: function (q) { return q.difficulty === 2; } },
+    { id: "l4", name: "Lv.5", desc: "状況での判断", test: function (q) { return q.difficulty === 3; } },
   ];
   function curQLevel() {
     var id = Store.state.settings.quizLevel;
@@ -243,7 +245,7 @@
           Store.state.settings.quizLevel = l.id; Store.saveSettings(); viewHome();
         } });
       })),
-      h("p", { class: "hint", text: (cur.id === "all" ? "全レベルから、分類のレベルに合わせて出題（" : cur.name + "：" + ({ l1: "基礎2分類の用語", l2: "応用4分類の用語", l3: "しくみ・原理", l4: "状況での判断" })[cur.id] + "（") + fmtN(n) + "問）" }),
+      h("p", { class: "hint", text: (cur.id === "all" ? cur.desc : cur.name + "：" + cur.desc) + "（" + fmtN(n) + "問）" }),
     ]);
   }
   function viewHome() {
