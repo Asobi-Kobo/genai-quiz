@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var L = window.Logic, Store = window.Store, D = window.QUIZ_DATA;
-  var APP_VERSION = "v10"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
+  var APP_VERSION = "v11"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
   var root = document.getElementById("app");
 
   var cats = D.categories;
@@ -346,6 +346,13 @@
       return h("div", null, h("div", { class: cls }, [h("span", { class: "k", text: KEYS[pos] }), h("span", { class: "t", text: q.choices[orig] }), tag ? h("span", { class: "tag", text: tag }) : null]));
     });
     var expl = [h("p", { text: q.explanation })];
+    var ce = (window.CHOICE_EXPLANATIONS || {})[q.id];
+    if (ce && ce.length === 4) {
+      expl.push(h("div", { class: "ce" }, [h("p", { class: "ce-h", text: "選択肢ごとの解説" })].concat(it.perm.map(function (orig, pos) {
+        var cls = "ce-row" + (orig === q.answer ? " correct" : orig === chosenOrig ? " wrong" : "");
+        return h("div", { class: cls }, [h("span", { class: "k", text: KEYS[pos] }), h("p", { text: ce[orig] })]);
+      }))));
+    }
     if (q.source) expl.push(h("p", { class: "src", text: "出典：" + q.source }));
     mount([
       qHeader(sess), qChips(it),

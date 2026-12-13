@@ -611,6 +611,13 @@ main > .stack { margin-top: 0; }
 .verdict svg { width: 24px; height: 24px; flex: none; }
 .sheet-body { max-height: 32vh; overflow-y: auto; margin-bottom: 12px; background: var(--surface-notice); border-radius: var(--radius-card); padding: 14px 16px; }
 .expl p { font-size: 13px; line-height: 1.8; }
+.expl .ce { margin-top: 12px; border-top: 1px solid var(--track); padding-top: 10px; display: grid; gap: 8px; }
+.expl .ce-h { font-size: 12px; font-weight: 600; color: var(--ink-muted); }
+.expl .ce-row { display: flex; align-items: flex-start; gap: 10px; }
+.expl .ce-row .k { flex: none; width: 22px; height: 22px; margin-top: 2px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-btn); display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+.expl .ce-row.correct .k { background: var(--ink-strong); color: #fff; }
+.expl .ce-row.wrong .k { background: var(--review-ink); color: #fff; }
+.expl .ce-row p { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.7; overflow-wrap: anywhere; }
 .expl .src { margin-top: 8px; font-size: 11px; color: var(--ink-muted); overflow-wrap: anywhere; }
 .note { margin-top: 12px; background: var(--surface); border-radius: var(--radius-pill); padding: 8px 10px; font-size: 12px; }
 @media (prefers-reduced-motion: no-preference) { .sheet { animation: rise .22s ease-out; } @keyframes rise { from { transform: translate(-50%, 24px); opacity: 0; } } }
