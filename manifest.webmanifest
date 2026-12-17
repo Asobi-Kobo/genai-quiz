@@ -1,6 +1,6 @@
 {
-  "name": "AIリテラシー問題集",
-  "short_name": "AIリテラシー問題集",
+  "name": "生成AIクイズ2027",
+  "short_name": "AIクイズ2027",
   "lang": "ja",
   "start_url": "./index.html",
   "scope": "./",
