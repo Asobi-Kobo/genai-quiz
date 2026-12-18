@@ -264,6 +264,7 @@
         return clearAll().then(function () {
           state.answers = []; state.sessions = []; state.scores = []; state.reviews = {}; state.checks = []; state.study = {};
           state.cert = emptyCert();
+          state.settings.glossaryFav = []; // お気に入りの用語も消す（clearAll が保存済みの設定を消すので、メモリ側も合わせる）
           try { localStorage.removeItem(LS_KEY); localStorage.removeItem("genai-quiz-mock"); } catch (e) { /* 何もしない */ }
         });
       },

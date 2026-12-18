@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>glossary test</title>
+<pre id="out"></pre>
+<script src="../js/glossary-data.js"></script>
+<script src="../js/glossary.js"></script>
+<script src="glossary.test.js"></script>
+<script>
+// ブラウザで開くと結果が出る。Node からは: node tests/run-glossary-test.js
+var r = window.runGlossaryTests(window.Glossary);
+document.getElementById("out").textContent = (r.fails ? "FAIL " + r.fails : "PASS") + " (" + r.n + " checks)\n" + r.out.join("\n");
+</script>
