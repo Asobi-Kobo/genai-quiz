@@ -1,0 +1,121 @@
+# 見出し(glossary-v2.md の ### の行)<TAB>読みがな(ひらがな)。五十音順の並び替えに使う。
+生成AI（Generative AI）	せいせいえーあい
+大規模言語モデル（LLM：Large Language Model）	だいきぼげんごもでる
+プロンプト（Prompt）	ぷろんぷと
+ハルシネーション（Hallucination）	はるしねーしょん
+学習と推論（Training / Inference）	がくしゅうとすいろん
+人工知能（AI：Artificial Intelligence）	じんこうちのう
+機械学習（Machine Learning）	きかいがくしゅう
+ディープラーニング（深層学習：Deep Learning）	でぃーぷらーにんぐ
+ニューラルネットワーク（Neural Network）	にゅーらるねっとわーく
+自然言語処理（NLP：Natural Language Processing）	しぜんげんごしょり
+チャットボット（Chatbot）	ちゃっとぼっと
+AIアシスタント（AI Assistant）	えーあいあしすたんと
+画像生成AI（Image Generation AI）	がぞうせいせいえーあい
+マルチモーダル（Multimodal）	まるちもーだる
+音声認識（Speech Recognition）	おんせいにんしき
+音声合成（Speech Synthesis）	おんせいごうせい
+学習データ（Training Data）	がくしゅうでーた
+パラメータ（Parameter）	ぱらめーた
+モデル（Model）	もでる
+アルゴリズム（Algorithm）	あるごりずむ
+AGI（汎用人工知能：Artificial General Intelligence）	えーじーあい
+ディープフェイク（Deepfake）	でぃーぷふぇいく
+ファクトチェック（Fact Check）	ふぁくとちぇっく
+生成AIと著作権（Generative AI and Copyright）	せいせいえーあいとちょさくけん
+入力データの扱い（情報漏えい）	にゅうりょくでーたのあつかい
+バイアス（偏り：Bias）	ばいあす
+再生成（リジェネレート：Regenerate）	さいせいせい
+会話履歴（Chat History）	かいわりれき
+メモリー機能（Memory）	めもりーきのう
+AIリテラシー（AI Literacy）	えーあいりてらしー
+トークン（Token）	とーくん
+コンテキストウィンドウ（Context Window）	こんてきすとうぃんどう
+知識のカットオフ（Knowledge Cutoff）	ちしきのかっとおふ
+few-shotプロンプト（Few-shot Prompting）	ふゅーしょっとぷろんぷと
+温度（Temperature）	おんど
+システムプロンプト（System Prompt）	しすてむぷろんぷと
+Chain-of-Thought（段階的推論）	ちぇーんおぶそーと
+役割設定（ロールプロンプト）	やくわりせってい
+出力形式の指定	しゅつりょくけいしきのしてい
+区切り記号とタグ	くぎりきごうとたぐ
+プロンプトテンプレート	ぷろんぷとてんぷれーと
+カスタム指示	かすたむしじ
+API（Application Programming Interface）	えーぴーあい
+マークダウン（Markdown）	まーくだうん
+構造化出力（JSON出力）	こうぞうかしゅつりょく
+Web検索との連携（グラウンディング）	うぇぶけんさくとのれんけい
+出典の明示（引用）	しゅってんのめいじ
+オープンウェイトモデル（Open-weight Model）	おーぷんうぇいともでる
+小型モデル（SLM：Small Language Model）	こがたもでる
+ローカルLLM	ろーかるえるえるえむ
+ベンチマーク（Benchmark）	べんちまーく
+入力データの学習利用とオプトアウト	にゅうりょくでーたのがくしゅうりようとおぷとあうと
+GPU（Graphics Processing Unit）	じーぴーゆー
+入力トークンと出力トークン（料金の考え方）	にゅうりょくとーくんとしゅつりょくとーくん
+レート制限（Rate Limit）	れーとせいげん
+プロンプトチェーン（タスク分解）	ぷろんぷとちぇーん
+自己検証（見直しの指示）	じこけんしょう
+画像入力（ビジョン）	がぞうにゅうりょく
+コード生成	こーどせいせい
+教師あり学習と教師なし学習	きょうしありがくしゅうときょうしなしがくしゅう
+RAG（検索拡張生成：Retrieval-Augmented Generation）	らぐ
+埋め込み（エンベディング：Embedding）	うめこみ
+ファインチューニング（Fine-tuning）	ふぁいんちゅーにんぐ
+AIエージェント（AI Agent）	えーあいえーじぇんと
+MCP（Model Context Protocol）	えむしーぴー
+ベクトルデータベース（Vector Database）	べくとるでーたべーす
+セマンティック検索（Semantic Search）	せまんてぃっくけんさく
+ハイブリッド検索（Hybrid Search）	はいぶりっどけんさく
+チャンク分割（Chunking）	ちゃんくぶんかつ
+リランキング（Reranking）	りらんきんぐ
+クエリ書き換え（Query Rewriting）	くえりかきかえ
+ナレッジグラフとGraphRAG（Knowledge Graph / GraphRAG）	なれっじぐらふとぐらふらぐ
+ツール呼び出し（Function Calling）	つーるよびだし
+ワークフロー型エージェントと自律型エージェント（Workflow / Autonomous Agent）	わーくふろーがたえーじぇんととじりつがたえーじぇんと
+マルチエージェント（Multi-Agent）	まるちえーじぇんと
+エージェントの記憶（Agent Memory）	えーじぇんとのきおく
+ヒューマン・イン・ザ・ループ（Human-in-the-Loop）	ひゅーまんいんざるーぷ
+ガードレール（Guardrails）	がーどれーる
+ローコード・ノーコードのAI開発基盤（Low-code / No-code AI Platform）	ろーこーどのーこーどのえーあいかいはつきばん
+開発フレームワークとSDK（Framework / SDK）	かいはつふれーむわーくとえすでぃーけー
+コンテキストエンジニアリング（Context Engineering）	こんてきすとえんじにありんぐ
+事前学習（Pre-training）	じぜんがくしゅう
+Top-pとTop-k（Top-p / Top-k Sampling）	とっぷぴーととっぷけー
+最大出力トークン（Max Tokens）	さいだいしゅつりょくとーくん
+プロンプトキャッシュ（Prompt Caching）	ぷろんぷときゃっしゅ
+バッチ処理（Batch Processing）	ばっちしょり
+ストリーミング出力（Streaming）	すとりーみんぐしゅつりょく
+PoC（概念実証：Proof of Concept）	ぴーおーしー
+シャドーAI（Shadow AI）	しゃどーえーあい
+社内AI利用ガイドライン（AI Usage Guidelines）	しゃないえーあいりようがいどらいん
+自己注意機構（Self-Attention）とTransformer	じこちゅういきこうととらんすふぉーまー
+RLHF（人間のフィードバックによる強化学習：Reinforcement Learning from Human Feedback）	あーるえるえいちえふ
+LLM-as-a-judge（LLMによる評価）	えるえるえむあずあじゃっじ
+推論モデル（Reasoning Model）	すいろんもでる
+プロンプトインジェクション（Prompt Injection）	ぷろんぷといんじぇくしょん
+スケーリング則（Scaling Laws）	すけーりんぐそく
+MoE（混合エキスパート：Mixture of Experts）	もえ
+量子化（Quantization）	りょうしか
+蒸留（Distillation）	じょうりゅう
+LoRA（Low-Rank Adaptation）	ろら
+位置エンコーディング（Positional Encoding）	いちえんこーでぃんぐ
+KVキャッシュ（KV Cache）	けーぶいきゃっしゅ
+アラインメント（Alignment）	あらいんめんと
+レッドチーミング（Red Teaming）	れっどちーみんぐ
+ジェイルブレイク（Jailbreak）	じぇいるぶれいく
+データポイズニング（Data Poisoning）	でーたぽいずにんぐ
+自己一貫性（Self-Consistency）	じこいっかんせい
+ReAct（Reasoning and Acting）	りあくと
+評価データセット（ゴールデンセット：Evaluation Dataset / Golden Set）	ひょうかでーたせっと
+AIの回帰テスト（Regression Testing）	えーあいのかいきてすと
+RAGの評価指標（RAG Evaluation Metrics）	らぐのひょうかしひょう
+エージェントの評価（Agent Evaluation）	えーじぇんとのひょうか
+解釈可能性（メカニスティック解釈可能性：Mechanistic Interpretability）	かいしゃくかのうせい
+創発的能力（Emergent Abilities）	そうはつてきのうりょく
+合成データ（Synthetic Data）	ごうせいでーた
+モデル崩壊（Model Collapse）	もでるほうかい
+EUのAI法（EU AI Act）	いーゆーのえーあいほう
+AI事業者ガイドライン（AI Guidelines for Business）	えーあいじぎょうしゃがいどらいん
+ISO/IEC 42001（AIマネジメントシステムの国際規格）	あいえすおーあいいーしーよんまんにせんいち
+LLMOpsとオブザーバビリティ（LLMOps / Observability）	えるえるえむおぷすとおぶざーばびりてぃ
