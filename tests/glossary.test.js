@@ -29,6 +29,11 @@ window.runGlossaryTests = function (G) {
   // 同じ文を何度呼んでも同じ（状態を持ち越さない）
   eq(linked("トークンとトークン"), linked("トークンとトークン"), "repeatable");
   eq(linked("トークンとトークン").length, 1, "second occurrence is plain text");
+  // 解説と選択肢ごとの解説など、画面上のひとまとまりで「最初の1回」を共有する
+  var shared = {};
+  eq(G.segments("トークンの話", shared).filter(function (s) { return s.id; }).length, 1, "shared scope: first use links");
+  eq(G.segments("別の文でもトークンとプロンプト", shared).filter(function (s) { return s.id; }).map(function (s) { return s.text; }), ["プロンプト"], "shared scope: already-linked term stays plain");
+  eq(G.segments("トークン").filter(function (s) { return s.id; }).length, 1, "no scope: independent");
 
   // --- 一覧: 絞り込み・検索・並び順 ---
   var all = { filter: "all", sort: "level", q: "", favs: [] };

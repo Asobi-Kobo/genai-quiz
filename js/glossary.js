@@ -74,11 +74,13 @@
     return { map: map, re: keys.length ? new RegExp(keys.map(esc).join("|"), "gi") : null };
   }
   function isAlnum(c) { return !!c && /[A-Za-z0-9]/.test(c); }
-  // 文章を [{ text }] と [{ text, id }] に分ける。各用語は最初の1回だけ id を付ける
-  function segments(text) {
+  // 文章を [{ text }] と [{ text, id }] に分ける。各用語は最初の1回だけ id を付ける。
+  // seen を渡すと、複数の文章（解説と選択肢ごとの解説など、画面上のひとまとまり）で「最初の1回」を共有する
+  function segments(text, seen) {
     text = String(text == null ? "" : text);
     if (!linkIndex) linkIndex = buildLinkIndex();
-    var ix = linkIndex, out = [], seen = {}, pos = 0, m;
+    var ix = linkIndex, out = [], pos = 0, m;
+    seen = seen || {};
     if (!ix.re) return [{ text: text }];
     ix.re.lastIndex = 0;
     while ((m = ix.re.exec(text))) {
@@ -298,8 +300,8 @@
   }
 
   // 解説文を、用語リンク入りの子要素の配列にして返す（h("p", null, linkify(text)) のように使う）
-  function linkify(text) {
-    return segments(text).map(function (s) {
+  function linkify(text, seen) {
+    return segments(text, seen).map(function (s) {
       if (!s.id) return s.text;
       return h("button", { class: "gl", type: "button", text: s.text, "aria-haspopup": "dialog", title: "用語の説明", onclick: function (e) { openSheet(s.id, e.currentTarget); } });
     });

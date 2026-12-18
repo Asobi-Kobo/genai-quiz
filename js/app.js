@@ -504,7 +504,7 @@
   var NG_SVG = '<circle cx="12" cy="12" r="11" fill="#c0393b"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>';
 
   // 選択肢1つ分。選択肢ごとの解説があれば、その下に開く（正解と自分の回答は最初から開く）
-  function answerRow(q, orig, pos, chosenOrig, ce) {
+  function answerRow(q, orig, pos, chosenOrig, ce, seen) {
     var isOk = orig === q.answer, isMine = orig === chosenOrig;
     var cls = "arow" + (isOk ? " correct" : isMine ? " wrong" : "");
     var tag = isOk ? "正解" : isMine ? "あなたの回答" : null;
@@ -512,7 +512,7 @@
     if (!ce) return h("div", { class: cls }, h("div", { class: "ah" }, head));
     return h("details", { class: cls, open: isOk || isMine ? true : null }, [
       h("summary", { class: "ah" }, head.concat([h("span", { class: "more", "aria-hidden": "true" })])),
-      h("p", { class: "ab", text: ce[orig] }),
+      h("p", { class: "ab" }, window.Glossary.linkify(ce[orig], seen)),
     ]);
   }
 
@@ -522,8 +522,9 @@
     var ce = (window.CHOICE_EXPLANATIONS || {})[q.id];
     if (!(ce && ce.length === 4)) ce = null;
     var rightPos = it.perm.indexOf(q.answer);
-    var rows = it.perm.map(function (orig, pos) { return answerRow(q, orig, pos, chosenOrig, ce); });
-    var expl = [h("h2", { text: "解説" }), h("p", null, window.Glossary.linkify(q.explanation))];
+    var seen = {}; // 解説と選択肢ごとの解説で、同じ用語は最初の1回だけリンクにする（解説が先）
+    var expl = [h("h2", { text: "解説" }), h("p", null, window.Glossary.linkify(q.explanation, seen))];
+    var rows = it.perm.map(function (orig, pos) { return answerRow(q, orig, pos, chosenOrig, ce, seen); });
     if (q.source) expl.push(h("p", { class: "src", text: "出典：" + q.source }));
     var next = h("button", { class: "btn primary", type: "button", text: last ? "結果を見る" : "次の問題へ", onclick: function () { if (last) finish(); else { sess.idx++; viewQuestion(); } } });
     mount([
@@ -595,12 +596,13 @@
   function reviewItem(r, open) {
     var q = qById[r.qid]; if (!q) return null;
     var ce = (window.CHOICE_EXPLANATIONS || {})[q.id];
+    var seen = {}, explP = h("p", null, window.Glossary.linkify(q.explanation, seen)); // 解説が先に「最初の1回」を取る
     var body = [h("p", { class: "a", text: "正解：" + q.choices[q.answer] })];
     if (!r.correct && r.chosen != null && r.chosen !== q.answer) {
       body.push(h("p", { class: "mine", text: "あなたの回答：" + q.choices[r.chosen] }));
-      if (ce && ce[r.chosen]) body.push(h("p", { class: "why", text: ce[r.chosen] }));
+      if (ce && ce[r.chosen]) body.push(h("p", { class: "why" }, window.Glossary.linkify(ce[r.chosen], seen)));
     }
-    body.push(h("p", null, window.Glossary.linkify(q.explanation)));
+    body.push(explP);
     return h("details", { class: "ritem", open: open ? true : null }, [
       h("summary", null, [h("span", { class: "mk " + (r.correct ? "o" : "x"), text: r.correct ? "✓" : "✕", "aria-label": r.correct ? "正解" : "不正解" }), dot(q.category_id), h("span", { class: "rq", text: q.question })]),
       h("div", { class: "body" }, body),
