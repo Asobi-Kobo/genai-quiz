@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var L = window.Logic, Store = window.Store, D = window.QUIZ_DATA;
-  var APP_VERSION = "v19"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
+  var APP_VERSION = "v20"; // sw.js の CACHE と同じ版にする（scripts/tests/test_app_release.py が確認）
   var root = document.getElementById("app");
 
   var cats = D.categories;
@@ -285,6 +285,7 @@
     chart: '<path d="M6 20v-6M12 20V8M18 20V4"/>',
     review: '<polyline points="4 4 4 10 10 10"/><path d="M20 12a8 8 0 1 1-2.34-5.66L4 10"/>',
     study: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M8 7h8M8 11h6"/>',
+    glossary: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/><path d="M9 8h6"/>',
     gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>', // Lucide "settings" (ISC)
   };
   function icon(name) { var d = document.createElement("div"); d.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>"; return d.firstChild; }
@@ -296,7 +297,7 @@
       if (id === "study" && window.Study && window.Study.hasNew()) a.appendChild(h("span", { class: "dot new", "aria-label": "新しいレポートがあります" }));
       return h("li", null, a);
     }
-    var items = [item("home", "ホーム", "home"), item("analysis", "分析", "chart"), item("review", "復習", "review")];
+    var items = [item("home", "ホーム", "home"), item("analysis", "分析", "chart"), item("review", "復習", "review"), item("glossary", "用語", "glossary")];
     if (isOwner()) items.push(item("study", "学習", "study"));
     return h("nav", { class: "nav", "aria-label": "メイン" }, h("ul", null, items));
   }
@@ -576,7 +577,7 @@
   var NG_SVG = '<circle cx="12" cy="12" r="11" fill="#c0393b"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>';
 
   // 選択肢1つ分。選択肢ごとの解説があれば、その下に開く（正解と自分の回答は最初から開く）
-  function answerRow(q, orig, pos, chosenOrig, ce) {
+  function answerRow(q, orig, pos, chosenOrig, ce, seen) {
     var isOk = orig === q.answer, isMine = orig === chosenOrig;
     var cls = "arow" + (isOk ? " correct" : isMine ? " wrong" : "");
     var tag = isOk ? "正解" : isMine ? "あなたの回答" : null;
@@ -584,7 +585,7 @@
     if (!ce) return h("div", { class: cls }, h("div", { class: "ah" }, head));
     return h("details", { class: cls, open: isOk || isMine ? true : null }, [
       h("summary", { class: "ah" }, head.concat([h("span", { class: "more", "aria-hidden": "true" })])),
-      h("p", { class: "ab", text: ce[orig] }),
+      h("p", { class: "ab" }, window.Glossary.linkify(ce[orig], seen)),
     ]);
   }
 
@@ -594,8 +595,9 @@
     var ce = (window.CHOICE_EXPLANATIONS || {})[q.id];
     if (!(ce && ce.length === 4)) ce = null;
     var rightPos = it.perm.indexOf(q.answer);
-    var rows = it.perm.map(function (orig, pos) { return answerRow(q, orig, pos, chosenOrig, ce); });
-    var expl = [h("h2", { text: "解説" }), h("p", { text: q.explanation })];
+    var seen = {}; // 解説と選択肢ごとの解説で、同じ用語は最初の1回だけリンクにする（解説が先）
+    var expl = [h("h2", { text: "解説" }), h("p", null, window.Glossary.linkify(q.explanation, seen))];
+    var rows = it.perm.map(function (orig, pos) { return answerRow(q, orig, pos, chosenOrig, ce, seen); });
     var sl = srcLine(q); if (sl) expl.push(sl);
     var rl = reportLink(q); if (rl) expl.push(rl);
     var next = h("button", { class: "btn primary", type: "button", text: last ? "結果を見る" : "次の問題へ", onclick: function () { if (last) finish(); else { sess.idx++; viewQuestion(); } } });
@@ -668,12 +670,13 @@
   function reviewItem(r, open) {
     var q = qById[r.qid]; if (!q) return null;
     var ce = (window.CHOICE_EXPLANATIONS || {})[q.id];
+    var seen = {}, explP = h("p", null, window.Glossary.linkify(q.explanation, seen)); // 解説が先に「最初の1回」を取る
     var body = [h("p", { class: "a", text: "正解：" + q.choices[q.answer] })];
     if (!r.correct && r.chosen != null && r.chosen !== q.answer) {
       body.push(h("p", { class: "mine", text: "あなたの回答：" + q.choices[r.chosen] }));
-      if (ce && ce[r.chosen]) body.push(h("p", { class: "why", text: ce[r.chosen] }));
+      if (ce && ce[r.chosen]) body.push(h("p", { class: "why" }, window.Glossary.linkify(ce[r.chosen], seen)));
     }
-    body.push(h("p", { text: q.explanation }));
+    body.push(explP);
     body.push(srcLine(q)); body.push(reportLink(q));
     return h("details", { class: "ritem", open: open ? true : null }, [
       h("summary", null, [h("span", { class: "mk " + (r.correct ? "o" : "x"), text: r.correct ? "✓" : "✕", "aria-label": r.correct ? "正解" : "不正解" }), dot(q.category_id), h("span", { class: "rq", text: q.question })]),
@@ -898,7 +901,7 @@
           h("label", { class: "btn", for: "imp", tabindex: "0", role: "button", text: "記録を読み込む", onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); file.click(); } } }),
           file,
           h("button", { class: "btn danger", type: "button", text: "記録をすべて消す", onclick: function () {
-            ask("回答履歴と復習予定をすべて消します。元に戻せません。", "消す", "キャンセル", true).then(function (ok) { if (ok) Store.reset().then(function () { toast("消しました"); viewSettings(); }); });
+            ask("回答履歴・復習予定・お気に入りの用語をすべて消します。元に戻せません。", "消す", "キャンセル", true).then(function (ok) { if (ok) Store.reset().then(function () { toast("消しました"); viewSettings(); }); });
           } }),
         ]),
       ]),
@@ -994,6 +997,8 @@
     if (hash === "#/analysis") return viewAnalysis();
     if (hash === "#/review") return viewReview();
     if (hash === "#/settings") return viewSettings();
+    if (hash === "#/glossary") return window.Glossary.viewList();
+    if (hash.indexOf("#/glossary/") === 0) return window.Glossary.viewDetail(decodeURIComponent(hash.slice(11)));
     if (hash.indexOf("#/study") === 0 && !isOwner()) { history.replaceState({}, "", "#/home"); return viewHome(); }
     if (hash === "#/study") return window.Study.viewList();
     if (hash.indexOf("#/study/") === 0) return window.Study.viewReader(decodeURIComponent(hash.slice(8)));
@@ -1007,10 +1012,10 @@
   function refreshNav() {
     var old = root.querySelector(".nav");
     if (!old) return;
-    var cur = (location.hash.match(/^#\/(home|analysis|review|study)/) || [null, "home"])[1];
+    var cur = (location.hash.match(/^#\/(home|analysis|review|glossary|study)/) || [null, "home"])[1];
     old.replaceWith(navBar(cur));
   }
-  window.UI = { h: h, svgEl: svgEl, esc: esc, mount: mount, toast: toast, ask: ask, icon: icon, short: short, catById: catById, begin: begin, refreshNav: refreshNav };
+  window.UI = { h: h, svgEl: svgEl, esc: esc, mount: mount, toast: toast, ask: ask, icon: icon, short: short, catById: catById, begin: begin, refreshNav: refreshNav, inQuiz: function () { return !!S.session; } };
 
   // 保存領域を開けない・読めないとき、「空」として進まない（進むと、保存済みの記録が見えなくなる）
   function viewStorageError(err) {
